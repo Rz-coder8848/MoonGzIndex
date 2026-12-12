@@ -1,3 +1,4 @@
 import {
   "moonbitlang/core/compress/flate",
 }
+options("allow-experimental-packages": ["moonbitlang/core/compress/flate"])
