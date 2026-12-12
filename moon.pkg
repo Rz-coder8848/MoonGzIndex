@@ -1,4 +1,7 @@
 import {
   "moonbitlang/core/compress/flate",
-}
-options("allow-experimental-packages": ["moonbitlang/core/compress/flate"])
+} for "wbtest"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/compress/flate" ],
+)
