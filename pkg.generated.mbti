@@ -1,0 +1,27 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "Rz-coder8848/moon_gzindex"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn build_index(Bytes) -> Index raise
+
+// Errors
+#derive(@debug.Debug)
+pub suberror IndexError {
+  NegativeRange
+  OffsetPastEnd(Int64, Int64)
+  Truncated
+  SizeOverflow
+}
+
+// Types and methods
+type Index
+pub fn Index::read_range(Self, Int64, Int32) -> Bytes raise
+pub fn Index::uncompressed_size(Self) -> Int64
+
+// Type aliases
+
+// Traits

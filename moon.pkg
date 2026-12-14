@@ -1,7 +1,18 @@
 import {
+  "moonbitlang/core/compress/gzip",
+}
+
+import {
   "moonbitlang/core/compress/flate",
 } for "wbtest"
 
 options(
-  "allow-experimental-packages": [ "moonbitlang/core/compress/flate" ],
+  "allow-experimental-packages": [
+    "moonbitlang/core/compress/flate",
+    "moonbitlang/core/compress/gzip",
+  ],
 )
+
+import {
+  "moonbitlang/core/compress/gzip",
+} for "test"
