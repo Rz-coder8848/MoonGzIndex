@@ -1,4 +1,4 @@
-name: Check checkpoint prototype
+name: Check range reader
 
 on: [push, pull_request]
 
@@ -8,6 +8,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - name: Show toolchain
         run: moon version --all
       - name: Verify independent fixture
@@ -19,3 +22,8 @@ jobs:
           moon check --target wasm-gc --deny-warn
           moon build --target wasm-gc
           moon test --target wasm-gc
+
+      - name: Verify published entry points
+        run: |
+          moon check --target js --deny-warn
+          python3 tools/test_cli.py
