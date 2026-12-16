@@ -1,6 +1,7 @@
 """Compare independent gzip streams and exact CLI bytes across processes."""
 
 import gzip
+import json
 from pathlib import Path
 import random
 import struct
@@ -63,12 +64,57 @@ def full_window():
     return member
 
 
+def expected_stats(source, sidecar):
+    compressed, uncompressed, _, count = struct.unpack_from("<QQII", sidecar, 8)
+    offset = 32
+    spans = []
+    history = previous = 0
+    for _ in range(count):
+        _, position, _, width = struct.unpack_from("<QQII", sidecar, offset)
+        spans.append(position - previous)
+        previous = position
+        offset += 24 + width
+        history += width
+    spans.append(uncompressed - previous)
+    assert compressed == len(source) and offset + 4 == len(sidecar)
+    return {
+        "compressed_bytes": str(compressed),
+        "uncompressed_bytes": str(uncompressed),
+        "checkpoints": count,
+        "history_bytes": history,
+        "sidecar_bytes": len(sidecar),
+        "max_checkpoint_span_bytes": str(max(spans)),
+    }
+
+
+def check_checkpoint_tradeoff(directory):
+    path = directory / "spacing.gz"
+    plain = bytes(range(256)) * 800
+    compressed = gzip.compress(plain, compresslevel=0)
+    path.write_bytes(compressed)
+    sidecar = Path(str(path) + ".mgzi")
+    sparse = json.loads(run("info", path, "--json"))
+    assert not sidecar.exists()
+
+    run("build", path)
+    sparse_expected = expected_stats(compressed, sidecar.read_bytes())
+    assert sparse == sparse_expected
+    run("build", path, 1)
+    dense = json.loads(run("info", path, "--json"))
+    assert dense == expected_stats(compressed, sidecar.read_bytes())
+    assert dense["checkpoints"] > sparse["checkpoints"]
+    assert dense["sidecar_bytes"] > sparse["sidecar_bytes"]
+    assert int(dense["max_checkpoint_span_bytes"]) < int(sparse["max_checkpoint_span_bytes"])
+    assert run("read", path, 183000, 31) == plain[183000:183031]
+
+
 def check_ranges(path, compressed, offsets, interval):
     path.write_bytes(compressed)
     expected = gzip.decompress(compressed)
     run("build", path, interval)
     sidecar = Path(str(path) + ".mgzi")
     assert sidecar.read_bytes().startswith(b"MGZI\x01")
+    assert json.loads(run("info", path, "--json")) == expected_stats(compressed, sidecar.read_bytes())
     info = run("info", path)
     assert f"uncompressed_bytes={len(expected)}".encode() in info
     assert int(info.split(b"checkpoints=")[1]) > 1
@@ -211,6 +257,7 @@ def main():
         verify_stale_history(Path(tmp))
         check_output_files(Path(tmp))
         check_partial_decode_cleanup(Path(tmp))
+        check_checkpoint_tradeoff(Path(tmp))
     print("CLI range, block alignment, sidecar reuse and invalid-input checks passed.")
 
 

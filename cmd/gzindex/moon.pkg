@@ -1,6 +1,7 @@
 import {
   "Rz-coder8848/moon_gzindex" @indexlib,
   "moonbitlang/core/env",
+  "moonbitlang/core/json",
 }
 
 pkgtype(kind: "executable")

@@ -138,15 +138,16 @@ pub fn build_index_from(
   let source = Source::new(size, fetch)
   let points = []
   let mut last = 0L
-  let mut index_bytes = 36
+  let mut index_bytes = sidecar_header_bytes + sidecar_trailer_bytes
   let original = scan_members(
     source,
     (bits, original, window, first) => {
       if first || original - last >= interval {
-        guard index_bytes <= sidecar_limit - 24 - window.filled else {
+        guard index_bytes <=
+          sidecar_limit - sidecar_record_bytes - window.filled else {
           raise IndexError::IndexTooLarge
         }
-        index_bytes += 24 + window.filled
+        index_bytes += sidecar_record_bytes + window.filled
         points.push({
           byte: bits.byte,
           bit: bits.bit,
@@ -159,7 +160,7 @@ pub fn build_index_from(
     original => {
       if last == original {
         guard points.pop() is Some(point) else { return }
-        index_bytes -= 24 + point.history.length()
+        index_bytes -= sidecar_record_bytes + point.history.length()
       }
     },
   )

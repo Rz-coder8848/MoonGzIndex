@@ -268,11 +268,38 @@ fn read(
 }
 
 ///|
+fn info(path : String, as_json : Bool) -> Unit raise {
+  with_index(path, true, 1048576L, index => {
+    if as_json {
+      let stats = index.stats()
+      let payload = @json.Json::object({
+        "compressed_bytes": @json.Json::string(
+          stats.compressed_bytes.to_string(),
+        ),
+        "uncompressed_bytes": @json.Json::string(
+          stats.uncompressed_bytes.to_string(),
+        ),
+        "checkpoints": @json.Json::number(stats.checkpoints.to_double()),
+        "history_bytes": @json.Json::number(stats.history_bytes.to_double()),
+        "sidecar_bytes": @json.Json::number(stats.sidecar_bytes.to_double()),
+        "max_checkpoint_span_bytes": @json.Json::string(
+          stats.max_checkpoint_span_bytes.to_string(),
+        ),
+      })
+      println(payload.stringify())
+    } else {
+      println("uncompressed_bytes=\{index.uncompressed_size()}")
+      println("checkpoints=\{index.checkpoint_count()}")
+    }
+  })
+}
+
+///|
 let usage : String =
   #| Usage:
   #|   gzindex build FILE [INTERVAL]
   #|   gzindex read FILE OFFSET LENGTH [-o OUTPUT]
-  #|   gzindex info FILE
+  #|   gzindex info FILE [--json]
   #|   gzindex verify FILE
 
 ///|
@@ -286,11 +313,8 @@ fn command() -> Unit raise {
     [_, _, "read", path, offset, length, "-o", output]
     | [_, _, "read", path, offset, length, "--output", output] =>
       read(path, offset, length, Some(output))
-    [_, _, "info", path] =>
-      with_index(path, true, 1048576L, index => {
-        println("uncompressed_bytes=\{index.uncompressed_size()}")
-        println("checkpoints=\{index.checkpoint_count()}")
-      })
+    [_, _, "info", path] => info(path, false)
+    [_, _, "info", path, "--json"] => info(path, true)
     [_, _, "verify", path] => verify(path)
     _ => {
       write_error(usage)

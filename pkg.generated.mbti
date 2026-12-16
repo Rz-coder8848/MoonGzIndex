@@ -43,9 +43,20 @@ pub fn Index::checkpoint_count(Self) -> Int32
 pub fn Index::read_range(Self, Int64, Int32) -> Bytes raise
 pub fn Index::read_range_to(Self, Int64, Int64, (Bytes) -> Unit raise) -> Int64 raise
 pub fn Index::read_ranges(Self, ArrayView[ByteRange]) -> Array[Bytes] raise
+pub fn Index::stats(Self) -> IndexStats
 pub fn Index::to_sidecar(Self) -> Bytes raise
 pub fn Index::uncompressed_size(Self) -> Int64
 pub fn Index::verify(Self) -> Unit raise
+
+#derive(Eq)
+pub struct IndexStats {
+  compressed_bytes : Int64
+  uncompressed_bytes : Int64
+  checkpoints : Int32
+  history_bytes : Int32
+  sidecar_bytes : Int32
+  max_checkpoint_span_bytes : Int64
+}
 
 // Type aliases
 

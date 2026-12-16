@@ -5,6 +5,15 @@ let signature : Bytes = b"MGZI\x01\x00\x00\x00"
 let sidecar_limit : Int32 = 64 * 1024 * 1024
 
 ///|
+let sidecar_header_bytes : Int32 = 32
+
+///|
+let sidecar_record_bytes : Int32 = 24
+
+///|
+let sidecar_trailer_bytes : Int32 = 4
+
+///|
 fn checksum(bytes : BytesView, initial~ : UInt32 = 0xffffffffU) -> UInt32 {
   let mut crc = initial
   for byte in bytes {
@@ -37,7 +46,11 @@ pub fn Index::to_sidecar(self : Index) -> Bytes raise {
   out.write_uint_le(source_sample(self.source))
   out.write_int_le(self.points.length())
   for point in self.points {
-    guard out.length() <= sidecar_limit - 28 - point.history.length() else {
+    guard out.length() <=
+      sidecar_limit -
+      sidecar_record_bytes -
+      sidecar_trailer_bytes -
+      point.history.length() else {
       raise IndexError::IndexTooLarge
     }
     out.write_int64_le(point.byte)
@@ -65,14 +78,15 @@ pub fn load_index_from(
   size : Int64,
   fetch : (Int64, Int32) -> Bytes raise,
 ) -> Index raise {
-  guard sidecar.length() >= 36 && sidecar.length() <= sidecar_limit else {
+  guard sidecar.length() >= sidecar_header_bytes + sidecar_trailer_bytes &&
+    sidecar.length() <= sidecar_limit else {
     raise IndexError::InvalidIndex
   }
   let encoded = Source::new(sidecar.length().to_int64(), fn(offset, len) {
     let start = offset.to_int()
     Bytes::makei(len, i => sidecar[start + i])
   })
-  let end = sidecar.length() - 4
+  let end = sidecar.length() - sidecar_trailer_bytes
   let trailer = { source: encoded, byte: end.to_int64(), bit: 0, }
   guard read_u32(trailer) == (checksum(sidecar[:end]) ^ 0xffffffffU) else {
     raise IndexError::InvalidIndex
@@ -90,7 +104,7 @@ pub fn load_index_from(
   }
   guard original_size >= 0L &&
     count >= 0 &&
-    count <= (end - 32) / 24 &&
+    count <= (end - sidecar_header_bytes) / sidecar_record_bytes &&
     (count == 0) == (original_size == 0L) else {
     raise IndexError::InvalidIndex
   }
@@ -103,7 +117,7 @@ pub fn load_index_from(
   let mut last_bit = 0
   let mut last_original = -1L
   for i in 0..<count {
-    guard end.to_int64() - bits.byte >= 24L else {
+    guard end.to_int64() - bits.byte >= sidecar_record_bytes.to_int64() else {
       raise IndexError::InvalidIndex
     }
     let byte = read_i64(bits)

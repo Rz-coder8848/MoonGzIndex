@@ -277,3 +277,34 @@ test "batch validates before accessing the source and coalesces repeat reads" {
   assert_eq(actual, expected)
   assert_true(batch_bytes > 0 && batch_bytes * 2 < requested_bytes)
 }
+
+///|
+test "index statistics use metadata only and include the tail to EOF" {
+  let source = @gzip.compress(b"AA"[:]) +
+    @gzip.compress(b""[:]) +
+    @gzip.compress(b"BBBBB"[:])
+  let saved = @moon_gzindex.build_index(source).to_sidecar()
+  let mut accepts_reads = true
+  let index = @moon_gzindex.load_index_from(saved, source.length().to_int64(), (
+    offset,
+    count,
+  ) => {
+    assert_true(accepts_reads)
+    Bytes::makei(count, i => source[offset.to_int() + i])
+  })
+  accepts_reads = false
+  let stats = index.stats()
+  assert_eq(stats.compressed_bytes, source.length().to_int64())
+  assert_eq(stats.uncompressed_bytes, 7L)
+  assert_eq(stats.checkpoints, 2)
+  assert_eq(stats.history_bytes, 0)
+  assert_eq(stats.sidecar_bytes, saved.length())
+  assert_eq(stats.max_checkpoint_span_bytes, 5L)
+
+  let empty = @moon_gzindex.build_index(@gzip.compress(b""[:]))
+  let empty_stats = empty.stats()
+  assert_eq(empty_stats.checkpoints, 0)
+  assert_eq(empty_stats.uncompressed_bytes, 0L)
+  assert_eq(empty_stats.max_checkpoint_span_bytes, 0L)
+  assert_eq(empty_stats.sidecar_bytes, empty.to_sidecar().length())
+}
