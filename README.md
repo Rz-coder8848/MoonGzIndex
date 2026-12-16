@@ -2,6 +2,14 @@
 
 MoonGzIndex reads byte ranges from existing gzip files. Build a reusable index once, then resume DEFLATE at the preceding checkpoint, even inside a single gzip member.
 
+## One-command demo
+
+With MoonBit, Node.js 24 and Python 3, run the command below from the repository root. It generates an independent single-member gzip, builds a sidecar, reopens it in a separate process, and prints the exact range it reads.
+
+~~~sh
+python tools/demo.py
+~~~
+
 ## CLI
 
 Use MoonBit and Node.js 24. From the repository root, run these commands with a local gzip file named sample.gz.
@@ -33,9 +41,9 @@ fn extract(compressed : Bytes) -> Bytes raise {
 }
 ~~~
 
-For files, build_index_from and load_index_from accept the compressed size and a positioned-read callback. Keep the source open and immutable. The callback must return the requested number of bytes. Offsets are signed 64-bit values. A call returns up to the specified nonnegative 32-bit length. Reads reaching EOF return the remaining bytes, and a start past EOF is an error.
+For files, build_index_from and load_index_from accept the compressed size and a positioned-read callback. Keep the source open and immutable. The callback must return the requested number of bytes. Offsets are signed 64-bit values. read_range returns a Bytes value and accepts a nonnegative 32-bit length. For large reads, read_range_to accepts a nonnegative 64-bit length and delivers chunks of at most 64 KiB to a callback. Reads reaching EOF return the remaining bytes, and a start past EOF is an error.
 
-The CLI reads through a 64 KiB input cache. Memory also scales with the index and requested output. The sidecar is capped at 64 MiB. Increase checkpoint spacing if a file reaches that limit. The indexed formats are standard gzip and concatenated gzip members. Use trusted sidecars and rebuild the index after source changes.
+The CLI reads through a 64 KiB input cache. CLI output is streamed in chunks of at most 64 KiB. Memory also scales with the checkpoint index. Large reads that fail midway can leave a partial output stream, so check the exit status before using redirected output. The sidecar is capped at 64 MiB. Increase checkpoint spacing if a file reaches that limit. The indexed formats are standard gzip and concatenated gzip members. Use trusted sidecars and rebuild the index after source changes.
 
 ## Tests
 

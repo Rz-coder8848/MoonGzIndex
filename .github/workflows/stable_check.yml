@@ -27,6 +27,7 @@ jobs:
           moon test --target wasm-gc
           moon check --target js --deny-warn
           python tools/test_cli.py
+          python tools/demo.py
       - if: runner.os == 'Linux'
         run: moon test --target native
       - if: runner.os == 'Linux'
