@@ -91,8 +91,22 @@ extern "js" fn save_sidecar(path : String, data : Bytes) -> Bool =
   #| }
 
 ///|
-extern "js" fn write_output(data : Bytes) -> Unit =
-  #| data => { process.stdout.write(data) }
+extern "js" fn write_output(data : Bytes) -> Bool =
+  #| data => {
+  #|   try {
+  #|     const fs = process.getBuiltinModule("node:fs")
+  #|     let written = 0
+  #|     while (written < data.length) {
+  #|       const count = fs.writeSync(1, data, written, data.length - written)
+  #|       if (count === 0) return false
+  #|       written += count
+  #|     }
+  #|     return true
+  #|   } catch (error) {
+  #|     console.error("gzindex: " + error.message)
+  #|     return false
+  #|   }
+  #| }
 
 ///|
 extern "js" fn write_error(message : String) -> Unit =
@@ -166,9 +180,15 @@ fn command() -> Unit raise {
       build(path, parse_decimal(interval, 9223372036854775807L))
     [_, _, "read", path, offset, length] => {
       let offset = parse_decimal(offset, 9223372036854775807L)
-      let length = parse_decimal(length, 2147483647L).to_int()
+      let length = parse_decimal(length, 9223372036854775807L)
       with_index(path, true, 1048576L, index => {
-        write_output(index.read_range(offset, length))
+        ignore(
+          index.read_range_to(offset, length, chunk => {
+            guard write_output(chunk) else {
+              fail("unable to write the requested range")
+            }
+          }),
+        )
       })
     }
     [_, _, "info", path] =>

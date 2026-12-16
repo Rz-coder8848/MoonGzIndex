@@ -40,6 +40,25 @@ def mixed_blocks():
     return member
 
 
+def full_window():
+    # Stored bytes prime the full 32 KiB window. The final fixed block
+    # copies three bytes from distance 32,768 at a saved checkpoint.
+    history = b"XYZ" + b"\0" * 32765
+    raw = b"\0" + struct.pack("<HH", 32768, 32767) + history
+    bits = "110" + "0000001" + "11101" + "1" * 13 + "0000000"
+    raw += bytes(
+        sum(int(bit) << index for index, bit in enumerate(bits[i : i + 8]))
+        for i in range(0, len(bits), 8)
+    )
+    plain = history + b"XYZ"
+    header = bytes.fromhex("1f8b081e0000000000ff")
+    header += struct.pack("<H", 4) + b"test" + b"name\0comment\0"
+    header += struct.pack("<H", zlib.crc32(header) & 0xffff)
+    member = header + raw + struct.pack("<II", zlib.crc32(plain), len(plain))
+    assert gzip.decompress(member) == plain
+    return member
+
+
 def check_ranges(path, compressed, offsets, interval):
     path.write_bytes(compressed)
     expected = gzip.decompress(compressed)
@@ -66,7 +85,7 @@ def main():
         sidecar = check_ranges(
             path, compressed,
             [(65535, 15), (len(first) - 2, 10), (len(first), 100),
-             (len(first) + len(second), 1)],
+             (len(first) + len(second), 1), (0, (1 << 63) - 1)],
             1024,
         )
         saved = sidecar.read_bytes()
@@ -80,6 +99,14 @@ def main():
 
         path = Path(tmp) / "mixed.gz"
         check_ranges(path, mixed_blocks(), [(1, 6), (4, 3), (0, 7)], 1)
+
+        path = Path(tmp) / "window.gz"
+        window = full_window()
+        check_ranges(path, window, [(32768, 3), (32767, 4)], 1)
+        invalid_header = bytearray(window)
+        invalid_header[10 + 2 + 4 + len(b"name\0comment\0")] ^= 1
+        path.write_bytes(invalid_header)
+        run("verify", path, success=False)
 
         path = Path(tmp) / "dynamic.gz"
         chunks = [

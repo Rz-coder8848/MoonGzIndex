@@ -219,48 +219,97 @@ fn Index::checkpoint_at(self : Index, offset : Int64) -> Checkpoint {
 }
 
 ///|
-/// Read up to length bytes at an uncompressed offset, clamping the end to EOF.
-pub fn Index::read_range(
+fn Index::range_size(
   self : Index,
   offset : Int64,
-  length : Int32,
-) -> Bytes raise {
-  guard offset >= 0L && length >= 0 else { raise IndexError::NegativeRange }
+  length : Int64,
+) -> Int64 raise {
+  guard offset >= 0L && length >= 0L else { raise IndexError::NegativeRange }
   guard offset <= self.size else {
     raise IndexError::OffsetPastEnd(offset, self.size)
   }
-  let count = (self.size - offset).min(length.to_int64()).to_int()
-  if count == 0 {
-    return b""
+  (self.size - offset).min(length)
+}
+
+///|
+fn Index::decode_range(
+  self : Index,
+  offset : Int64,
+  count : Int64,
+  sink : (Byte) -> Unit raise,
+) -> Unit raise {
+  if count == 0L {
+    return
   }
   let point = self.checkpoint_at(offset)
   let bits = { source: self.source, byte: point.byte, bit: point.bit, }
   let mut window = Window::new(point.history)
-  let output = FixedArray::make(count, b'\x00')
   let mut skipped = offset - point.original
-  let mut written = 0
+  let mut remaining = count
   let emit = fn(byte) raise {
-    guard written < count else { raise IndexError::InvalidIndex }
     window.put(byte)
     if skipped > 0L {
       skipped -= 1L
     } else {
-      output[written] = byte.to_byte()
-      written += 1
+      sink(byte.to_byte())
+      remaining -= 1L
     }
-    written < count
+    remaining > 0L
   }
-  while written < count {
+  while remaining > 0L {
     let (final_block, finished) = decode_block(bits, window, emit)
     if !finished {
       break
     }
     if final_block {
       bits.align()
+      guard self.source.size - bits.byte >= 8L else {
+        raise IndexError::Truncated
+      }
       bits.byte += 8L
       header(bits)
       window = Window::new(b"")
     }
   }
-  Bytes::makei(count, i => output[i])
+}
+
+///|
+/// Read up to length bytes at an uncompressed offset, clamping the end to EOF.
+pub fn Index::read_range(
+  self : Index,
+  offset : Int64,
+  length : Int32,
+) -> Bytes raise {
+  let count = self.range_size(offset, length.to_int64()).to_int()
+  let out = @buffer.Buffer(capacity=count)
+  self.decode_range(offset, count.to_int64(), byte => out.write_byte(byte))
+  out.to_bytes()
+}
+
+///|
+/// Stream a range in chunks of at most 64 KiB. Returns the total delivered.
+/// A failing source or sink may leave previously delivered chunks in use.
+pub fn Index::read_range_to(
+  self : Index,
+  offset : Int64,
+  length : Int64,
+  sink : (Bytes) -> Unit raise,
+) -> Int64 raise {
+  let count = self.range_size(offset, length)
+  let capacity = count.min(65536L).to_int()
+  if capacity == 0 {
+    return 0L
+  }
+  let chunk = @buffer.Buffer(capacity~)
+  self.decode_range(offset, count, byte => {
+    chunk.write_byte(byte)
+    if chunk.length() == capacity {
+      sink(chunk.to_bytes())
+      chunk.reset()
+    }
+  })
+  if !chunk.is_empty() {
+    sink(chunk.to_bytes())
+  }
+  count
 }

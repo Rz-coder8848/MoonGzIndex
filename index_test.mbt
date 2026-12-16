@@ -133,3 +133,47 @@ test "native acceptance beyond 4 GiB" {
   assert_eq(index.read_range(4294967294L, 6), b"ZZend\x00")
   assert_eq(index.read_range(4294967297L, 3), b"nd\x00")
 }
+
+///|
+test "stream a clamped range through multiple bounded chunks and members" {
+  let left = Bytes::makei(90003, i => (i % 251).to_byte())
+  let right = Bytes::makei(61000, i => (i % 241).to_byte())
+  let plain = left + right
+  let index = @moon_gzindex.build_index(
+    @gzip.compress(left[:]) + @gzip.compress(right[:]),
+  )
+  let chunks : Array[Bytes] = []
+  let total = index.read_range_to(17L, 9223372036854775807L, bytes => {
+    chunks.push(bytes)
+  })
+  assert_eq(total, plain.length().to_int64() - 17L)
+  assert_eq(chunks.map(bytes => bytes.length()), [65536, 65536, 19914])
+  let mut pos = 17
+  for chunk in chunks {
+    assert_true(plain[pos:pos + chunk.length()].equal_to_bytes(chunk))
+    pos += chunk.length()
+  }
+  assert_eq(pos, plain.length())
+  assert_eq(
+    index.read_range_to(pos.to_int64(), 3L, _ => fail("unexpected chunk")),
+    0L,
+  )
+}
+
+///|
+test "streaming propagates sink errors and leaves subsequent reads usable" {
+  let data = @gzip.compress(Bytes::make(140000, b'Q')[:])
+  let index = @moon_gzindex.build_index(data)
+  let mut callbacks = 0
+  let result = Ok(
+    index.read_range_to(0L, 140000L, _ => {
+      callbacks += 1
+      fail("stop output")
+    }),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(result is Err(_))
+  assert_eq(callbacks, 1)
+  assert_eq(index.read_range(99999L, 2), b"QQ")
+}

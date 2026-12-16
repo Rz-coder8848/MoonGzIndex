@@ -34,6 +34,7 @@ pub suberror IndexError {
 type Index
 pub fn Index::checkpoint_count(Self) -> Int32
 pub fn Index::read_range(Self, Int64, Int32) -> Bytes raise
+pub fn Index::read_range_to(Self, Int64, Int64, (Bytes) -> Unit raise) -> Int64 raise
 pub fn Index::to_sidecar(Self) -> Bytes raise
 pub fn Index::uncompressed_size(Self) -> Int64
 
