@@ -202,3 +202,78 @@ test "verify accepts empty members around nonempty checkpoints" {
   assert_eq(empty_index.checkpoint_count(), 0)
   empty_index.verify()
 }
+
+///|
+test "batch preserves order, duplicates and clamped ranges across members" {
+  let left = @gzip.compress(b"0123456789"[:])
+  let right = @gzip.compress(b"abcdefghij"[:])
+  let index = @moon_gzindex.build_index(left + right)
+  let requests : Array[@moon_gzindex.ByteRange] = [
+    { offset: 18L, length: 100, },
+    { offset: 8L, length: 5, },
+    { offset: 2L, length: 6, },
+    { offset: 20L, length: 1, },
+    { offset: 11L, length: 4, },
+    { offset: 8L, length: 5, },
+    { offset: 6L, length: 0, },
+  ]
+  assert_eq(index.read_ranges(requests[:]), [
+    b"ij", b"89abc", b"234567", b"", b"bcde", b"89abc", b"",
+  ])
+  assert_eq(index.read_ranges(requests[0:0]), [])
+}
+
+///|
+test "batch validates before accessing the source and coalesces repeat reads" {
+  let mut seed = 71231U
+  let plain = Bytes::makei(510000, _ => {
+    seed = seed ^ (seed << 13)
+    seed = seed ^ (seed >> 17)
+    seed = seed ^ (seed << 5)
+    seed.to_byte()
+  })
+  let source = @gzip.compress(plain[:], fast_store=true)
+  let saved = @moon_gzindex.build_index(source).to_sidecar()
+  let mut requested_bytes = 0
+  let reopen = fn() raise {
+    let index = @moon_gzindex.load_index_from(
+      saved,
+      source.length().to_int64(),
+      (offset, count) => {
+        requested_bytes += count
+        Bytes::makei(count, i => source[offset.to_int() + i])
+      },
+    )
+    requested_bytes = 0
+    index
+  }
+  let merged = reopen()
+  let invalid : Array[@moon_gzindex.ByteRange] = [
+    { offset: 320000L, length: 4096, },
+    { offset: 510001L, length: 1, },
+  ]
+  assert_true(
+    (Ok(merged.read_ranges(invalid[:])) catch { e => Err(e) }) is Err(_),
+  )
+  assert_eq(requested_bytes, 0)
+  let negative : Array[@moon_gzindex.ByteRange] = [{ offset: 0L, length: -1, }]
+  assert_true(
+    (Ok(merged.read_ranges(negative[:])) catch { e => Err(e) }) is Err(_),
+  )
+  assert_eq(requested_bytes, 0)
+
+  let requests : Array[@moon_gzindex.ByteRange] = [
+    { offset: 322000L, length: 4096, },
+    { offset: 320000L, length: 4096, },
+    { offset: 324000L, length: 4096, },
+  ]
+  let actual = merged.read_ranges(requests[:])
+  let batch_bytes = requested_bytes
+  let one_at_a_time = reopen()
+  let expected = []
+  for request in requests {
+    expected.push(one_at_a_time.read_range(request.offset, request.length))
+  }
+  assert_eq(actual, expected)
+  assert_true(batch_bytes > 0 && batch_bytes * 2 < requested_bytes)
+}
