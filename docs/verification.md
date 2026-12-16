@@ -8,6 +8,7 @@ Run the check, build and test commands in the README. CI covers Linux and Window
 | Checkpoint restoration | Resume a fixed block using history and correctly align a following stored block |
 | Full sidecar verification | Detect stale history in a valid replacement gzip with identical size and identical sampled regions |
 | Batch reads | Preserve request order and EOF behavior, reject invalid ranges before positioned I/O, and assert that coalescing reduces compressed bytes requested by more than half on the overlap fixture |
+| Index statistics | Check JSON byte counts and spacing against an independent decoder of the saved sidecar |
 | Saved indexes | Build and reopen across processes, reject malformed sidecars and detect a source mismatch |
 | Positioned I/O | Assert that reopening and reading a late checkpoint skips the source prefix |
 | Large logical range | Read across 4 GiB in a 4,097-member concatenated file and check the bytes on both sides |
@@ -26,6 +27,17 @@ python tools/package_cli.py MoonGzIndex-node24.zip
 ~~~
 
 The script includes the project license and MoonBit core license and notices. It runs the JavaScript entry point extracted from the ZIP, builds an index, exports a range and checks its bytes. The printed SHA-256 identifies the resulting asset.
+
+## Checkpoint spacing
+
+The CLI regression suite creates a 204,800-byte stored gzip from 800 copies of byte values 0 through 255, compares JSON to the binary sidecar, and verifies that both configurations return the same expected byte range. This is one measured fixture.
+
+| Target interval | Checkpoints | Sidecar bytes | Largest uncompressed span |
+| --- | ---: | ---: | ---: |
+| 1,048,576 bytes | 1 | 60 | 204,800 bytes |
+| 1 byte | 4 | 98,436 | 65,531 bytes |
+
+The span is a distance in the uncompressed stream. It can exceed the target interval when DEFLATE supplies no intervening block boundary. Smaller spans trade extra sidecar storage for less potential decoding before a range.
 
 ## CLI benchmark
 

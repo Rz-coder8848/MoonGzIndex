@@ -16,7 +16,7 @@ The [GitHub release](https://github.com/Rz-coder8848/MoonGzIndex/releases/latest
 
 ~~~sh
 moon run --target js cmd/gzindex -- build sample.gz
-moon run --target js cmd/gzindex -- info sample.gz
+moon run --target js cmd/gzindex -- info sample.gz --json
 moon run --target js cmd/gzindex -- read sample.gz 1024 64 -o slice.bin
 moon run --target js cmd/gzindex -- verify sample.gz
 ~~~
@@ -24,6 +24,12 @@ moon run --target js cmd/gzindex -- verify sample.gz
 Build creates sample.gz.mgzi. Pass a positive interval after the path to change the default target spacing of 1 MiB. Actual gaps depend on DEFLATE block boundaries. Read reuses the sidecar if present and otherwise builds an index in memory. A stale or corrupt sidecar is an error. Rebuild it with build. Without -o, read sends bytes to stdout and diagnostics to stderr. Use -o or --output to create a new file. The CLI stages output in the destination directory and publishes it after successful decoding and flushing. This mode requires a local filesystem that supports hard links. Existing destinations are preserved. Verify scans all members and checks CRC32 and ISIZE. When a sidecar exists, it also checks each saved checkpoint against the decoded block position, original byte offset and history window. A mismatch is reported with a rebuild instruction.
 
 Use known byte offsets to extract archived log entries, sample a compressed dataset repeatedly, or preview part of a binary archive.
+
+### Tune checkpoint spacing
+
+Use info FILE --json to inspect compressed and uncompressed size, checkpoint count, saved history bytes, encoded sidecar size and the longest uncompressed span between checkpoints. The span includes the final checkpoint to EOF. It indicates how much data may need to be decoded before reaching a target byte. Requested spacing is a target because checkpoints occur only at DEFLATE block boundaries.
+
+The JSON fields compressed_bytes, uncompressed_bytes and max_checkpoint_span_bytes are decimal strings to preserve 64-bit precision. checkpoints, history_bytes and sidecar_bytes are JSON integers. info FILE continues to print the two original text fields. Library callers can use Index::stats() to obtain the metrics without accessing the gzip source.
 
 ## MoonBit library
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+
+- Added Index::stats and info FILE --json to report checkpoint density, saved history, encoded sidecar size and the longest uncompressed checkpoint span.
+- Added independent comparisons against the binary MGZI sidecar and measured a checkpoint-spacing tradeoff. Default text output and the sidecar format remain compatible.
+
 ## 0.5.0
 
 - Added ByteRange and Index::read_ranges. Overlapping and adjacent requests share a decode, and results retain request order.
