@@ -79,6 +79,7 @@ moon run --target wasm-gc examples/batch
 moon check --target wasm-gc --deny-warn
 moon test --target wasm-gc
 python tools/test_cli.py
+python tools/test_corpus.py
 ~~~
 
 The CLI checks compare byte ranges with independent Python gzip streams, exercise mixed block types and member boundaries, reopen sidecars in separate processes, and validate error paths. The library tests also verify that a late read uses file offsets close to the requested range.

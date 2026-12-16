@@ -18,6 +18,18 @@ Run the check, build and test commands in the README. CI covers Linux and Window
 | File export | Verify exact bytes, preserve existing destinations, and clean up after a failure following partial decoding |
 | CLI behavior | Keep binary bytes on stdout and preserve the previous sidecar after a failed build |
 
+## Independent gzip corpus
+
+Run the default seeded corpus or supply a new seed.
+
+~~~sh
+python tools/test_corpus.py --seed 20261216 --artifacts _build/corpus-failures
+~~~
+
+The suite crosses four payload layouts with six zlib compression profiles. It checks 24 gzip files, 192 exact range results, and six deliberately invalid files. Generated cases include empty and concatenated members, repeated and random bytes, and Z_BLOCK and Z_SYNC_FLUSH boundaries. Python gzip supplies expected bytes independently. Failed comparisons preserve the fixture, sidecar when available, seed, and command metadata for replay. Windows and Linux CI run the same corpus.
+
+To test an extracted release without rebuilding, pass --cli /path/to/gzindex.js. This configuration requires Python and Node.js 24.
+
 ## Release bundle
 
 Use Node.js 24, Python 3 and MoonBit to package the CLI.

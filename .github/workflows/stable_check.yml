@@ -28,6 +28,16 @@ jobs:
           moon run --target wasm-gc examples/batch
           moon check --target js --deny-warn
           python tools/test_cli.py
+      - name: Check generated gzip corpus
+        run: python tools/test_corpus.py --artifacts _build/corpus-failures
+      - name: Save failing gzip fixture
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: corpus-failure-${{ matrix.os }}
+          path: _build/corpus-failures
+          if-no-files-found: ignore
+      - run: |
           python tools/demo.py
           python tools/package_cli.py _build/moongzindex-cli-smoke.zip
       - if: runner.os == 'Linux'

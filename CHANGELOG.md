@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+
+- Added a seeded independent gzip corpus covering 24 inputs, 192 range comparisons, and six invalid files.
+- The same corpus runs on Windows and Linux. Failures can retain the compressed fixture and sidecar for reproduction.
+
 ## 0.6.0
 
 - Added Index::stats and info FILE --json to report checkpoint density, saved history, encoded sidecar size and the longest uncompressed checkpoint span.
