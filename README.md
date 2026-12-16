@@ -21,7 +21,7 @@ moon run --target js cmd/gzindex -- read sample.gz 1024 64 > slice.bin
 moon run --target js cmd/gzindex -- verify sample.gz
 ~~~
 
-Build creates sample.gz.mgzi. Pass a positive interval after the path to change the default target spacing of 1 MiB. Actual gaps depend on DEFLATE block boundaries. Read reuses the sidecar if present and otherwise builds an index in memory. A stale or corrupt sidecar is an error. Rebuild it with build. Read sends bytes to stdout and diagnostics to stderr. Verify validates CRC32 and ISIZE across all members.
+Build creates sample.gz.mgzi. Pass a positive interval after the path to change the default target spacing of 1 MiB. Actual gaps depend on DEFLATE block boundaries. Read reuses the sidecar if present and otherwise builds an index in memory. A stale or corrupt sidecar is an error. Rebuild it with build. Read sends bytes to stdout and diagnostics to stderr. Verify scans all members and checks CRC32 and ISIZE. When a sidecar exists, it also checks each saved checkpoint against the decoded block position, original byte offset and history window. A mismatch is reported with a rebuild instruction.
 
 Use known byte offsets to extract archived log entries, sample a compressed dataset repeatedly, or preview part of a binary archive.
 
@@ -42,6 +42,8 @@ fn extract(compressed : Bytes) -> Bytes raise {
 ~~~
 
 For files, build_index_from and load_index_from accept the compressed size and a positioned-read callback. Keep the source open and immutable. The callback must return the requested number of bytes. Offsets are signed 64-bit values. read_range returns a Bytes value and accepts a nonnegative 32-bit length. For large reads, read_range_to accepts a nonnegative 64-bit length and delivers chunks of at most 64 KiB to a callback. Reads reaching EOF return the remaining bytes, and a start past EOF is an error.
+
+The library also exposes Index::verify for checking a loaded index and verify_source for checking a gzip source without allocating an index.
 
 The CLI reads through a 64 KiB input cache. CLI output is streamed in chunks of at most 64 KiB. Memory also scales with the checkpoint index. Large reads that fail midway can leave a partial output stream, so check the exit status before using redirected output. The sidecar is capped at 64 MiB. Increase checkpoint spacing if a file reaches that limit. The indexed formats are standard gzip and concatenated gzip members. Use trusted sidecars and rebuild the index after source changes.
 

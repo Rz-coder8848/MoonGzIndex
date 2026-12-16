@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- The verify command now checks each checkpoint in an existing sidecar against the gzip block layout and decoded history.
+- Added Index::verify and verify_source library entry points. The MGZI v1 format stays compatible with earlier releases.
+- Added a regression case where a valid replacement gzip passes all sampled fingerprint checks but changes checkpoint history.
+
 ## 0.2.0
 
 - Added read_range_to for 64-bit length requests and output chunks of at most 64 KiB.

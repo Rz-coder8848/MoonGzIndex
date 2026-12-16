@@ -6,6 +6,7 @@ Run the check, build and test commands in the README. CI covers Linux and Window
 | --- | --- |
 | Core range reads | Compare byte slices across members and within single stored, fixed and dynamic DEFLATE streams |
 | Checkpoint restoration | Resume a fixed block using history and correctly align a following stored block |
+| Full sidecar verification | Detect stale history in a valid replacement gzip with identical size and identical sampled regions |
 | Saved indexes | Build and reopen across processes, reject malformed sidecars and detect a source mismatch |
 | Positioned I/O | Assert that reopening and reading a late checkpoint skips the source prefix |
 | Large logical range | Read across 4 GiB in a 4,097-member concatenated file and check the bytes on both sides |
