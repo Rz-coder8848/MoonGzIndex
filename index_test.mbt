@@ -119,11 +119,11 @@ test "sidecar rejects damage and changed source" {
 test "native acceptance beyond 4 GiB" {
   guard @env.get_env_var("MOONGZINDEX_LARGE_TEST") == Some("1") else { return }
   let sample = Bytes::makei(1048576, _ => b'Z')
-  let member = @gzip.compress(sample[:])
+  let compressed_member = @gzip.compress(sample[:])
   let tail = @gzip.compress(b"end\x00"[:])
   let packed = @buffer.Buffer()
   for _ in 0..<4096 {
-    packed.write_bytesview(member[:])
+    packed.write_bytesview(compressed_member[:])
   }
   packed.write_bytesview(tail[:])
   let bytes = packed.to_bytes()

@@ -1,20 +1,24 @@
-# Verification plan
+# Verification
 
-The checkpoint experiment is reproducible through the commands in the README. The remaining cases are release acceptance tests.
+Run the check, build and test commands in the README. CI covers Linux and Windows for Wasm GC and the Node.js CLI. Linux also runs the native library tests, including an opt-in 4 GiB boundary test in release mode.
 
-| Case | Expected result |
+| Area | Reproducible check |
 | --- | --- |
-| Stored, fixed and dynamic blocks | Full output and slices match independently decompressed bytes |
-| Unaligned checkpoint followed by a stored block | Restoring the original bit phase keeps stored alignment correct |
-| Restart with a distance of 32,768 bytes | Back-reference uses the complete saved window |
-| Read around a checkpoint or across members | Exact bytes, including empty members and history reset |
-| Logical offset above 4 GiB | Correct global range and member ISIZE handling |
-| Empty read, EOF, oversized interval and overflowing input | Defined result or structured range error |
-| Bad headers, truncation, wrong CRC32 or ISIZE | Build or explicit full verification rejects the input |
-| Stale, truncated or oversized sidecar | Load rejects invalid offsets or metadata before allocating from untrusted sizes |
-| Interrupted index write | Previous complete sidecar remains usable |
-| Fresh process and CLI binary output | Saved sidecar works after reopening, with diagnostics separate from the bytes |
-| Fixed-seed random ranges | Output equals slices of independently decompressed input |
-| Indexed versus sequential reads | Report construction cost, index size, work per query and observed latency |
+| Core range reads | Compare byte slices across members and within single stored, fixed and dynamic DEFLATE streams |
+| Checkpoint restoration | Resume a fixed block using history and correctly align a following stored block |
+| Saved indexes | Build and reopen across processes, reject malformed sidecars and detect a source mismatch |
+| Positioned I/O | Assert that reopening and reading a late checkpoint skips the source prefix |
+| Large logical range | Read across 4 GiB in a 4,097-member concatenated file and check the bytes on both sides |
+| Input errors | Reject invalid ranges, bad CRCs, truncation, and a sidecar with a bad checksum |
+| CLI behavior | Keep binary bytes on stdout and preserve the previous sidecar after a failed build |
 
-Before release, run checking, building and tests on the supported Windows and Linux native targets. Reproduce the demo from the published package and document constraints and reference licensing.
+## CLI benchmark
+
+Run the following with Python 3.12, Node.js 24 and MoonBit.
+
+~~~sh
+python tools/benchmark.py
+~~~
+
+On a Windows development machine with Node.js 24.21.0, the fixture was an 8 MiB deterministic stored gzip. Building the index took about 3.00 s and produced a 229,604-byte sidecar. Over five separate process invocations per mode, the median time to read 2 KiB near the end was 3.15 s without a saved index and 0.346 s with it. Both measurements include Node.js startup. The no-sidecar command validates and indexes the source before serving the range. The benchmark measures these two CLI paths on the fixture, and timings depend on machine and block layout.
+
