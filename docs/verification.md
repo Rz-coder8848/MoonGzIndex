@@ -12,6 +12,7 @@ Run the check, build and test commands in the README. CI covers Linux and Window
 | Saved indexes | Build and reopen across processes, reject malformed sidecars and detect a source mismatch |
 | Positioned I/O | Assert that reopening and reading a late checkpoint skips the source prefix |
 | Large logical range | Read across 4 GiB in a 4,097-member concatenated file and check the bytes on both sides |
+| Full-scan limits | Enforce cumulative limits across members, stop fetching early on a large stored gzip, and preserve the old sidecar after an over-budget build |
 | Input errors | Reject invalid ranges, bad CRCs, truncation, and a sidecar with a bad checksum |
 | Bounded output | Stream across output chunks and members, handle sink failures, and clamp 64-bit lengths at EOF |
 | Header and window boundaries | Reject an invalid header CRC and resume a distance-32,768 back-reference from a saved checkpoint |

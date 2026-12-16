@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+
+- Added optional uncompressed-byte budgets for index builds and full verification. CLI build and verify expose the same limit through --max-output.
+- Added exact-limit, empty-member, early-stop and existing-sidecar preservation coverage. The MGZI v1 format is unchanged.
+
 ## 0.6.1
 
 - Added a seeded independent gzip corpus covering 24 inputs, 192 range comparisons, and six invalid files.

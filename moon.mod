@@ -1,6 +1,6 @@
 name = "Rz-coder8848/moon_gzindex"
 
-version = "0.6.1"
+version = "0.7.0"
 
 readme = "README.md"
 

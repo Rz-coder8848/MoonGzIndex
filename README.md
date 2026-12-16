@@ -25,6 +25,17 @@ Build creates sample.gz.mgzi. Pass a positive interval after the path to change 
 
 Use known byte offsets to extract archived log entries, sample a compressed dataset repeatedly, or preview part of a binary archive.
 
+### Limit full scans
+
+Build and verify accept --max-output BYTES. The limit applies to cumulative uncompressed bytes across all gzip members. A stream ending exactly at the limit still has its trailers checked. A build that exceeds the limit leaves any existing sidecar intact.
+
+~~~sh
+moon run --target js cmd/gzindex -- build sample.gz 1048576 --max-output 1073741824
+moon run --target js cmd/gzindex -- verify sample.gz --max-output 1073741824
+~~~
+
+Library callers can set max_output_bytes on build_index, build_index_from, verify_source and Index::verify. This bound covers decoded bytes. A positioned source may still prefetch compressed input, and the option does not bound execution time or header parsing.
+
 ### Tune checkpoint spacing
 
 Use info FILE --json to inspect compressed and uncompressed size, checkpoint count, saved history bytes, encoded sidecar size and the longest uncompressed span between checkpoints. The span includes the final checkpoint to EOF. It indicates how much data may need to be decoded before reaching a target byte. Requested spacing is a target because checkpoints occur only at DEFLATE block boundaries.
