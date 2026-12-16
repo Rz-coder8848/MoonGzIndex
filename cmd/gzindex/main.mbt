@@ -127,15 +127,12 @@ fn parse_decimal(text : String, limit : Int64) -> Int64 raise {
 }
 
 ///|
-fn with_index(
+fn with_source(
   path : String,
-  use_sidecar : Bool,
-  interval : Int64,
-  run : (@indexlib.Index) -> Unit raise,
+  run : (Int64, (Int64, Int32) -> Bytes raise) -> Unit raise,
 ) -> Unit raise {
   let fd = open_source(path)
   defer close_source(fd)
-  let size = source_size(fd)
   let fetch = fn(offset, length) raise {
     let bytes = read_at(fd, offset, length)
     guard bytes.length() == length else {
@@ -143,13 +140,40 @@ fn with_index(
     }
     bytes
   }
-  let sidecar = path + ".mgzi"
-  let index = if use_sidecar && sidecar_exists(sidecar) {
-    @indexlib.load_index_from(read_sidecar(sidecar), size, fetch)
-  } else {
-    @indexlib.build_index_from(size, fetch, interval~)
-  }
-  run(index)
+  run(source_size(fd), fetch)
+}
+
+///|
+fn with_index(
+  path : String,
+  use_sidecar : Bool,
+  interval : Int64,
+  run : (@indexlib.Index) -> Unit raise,
+) -> Unit raise {
+  with_source(path, (size, fetch) => {
+    let sidecar = path + ".mgzi"
+    let index = if use_sidecar && sidecar_exists(sidecar) {
+      @indexlib.load_index_from(read_sidecar(sidecar), size, fetch)
+    } else {
+      @indexlib.build_index_from(size, fetch, interval~)
+    }
+    run(index)
+  })
+}
+
+///|
+fn verify(path : String) -> Unit raise {
+  with_source(path, (size, fetch) => {
+    let sidecar = path + ".mgzi"
+    let verified = if sidecar_exists(sidecar) {
+      let index = @indexlib.load_index_from(read_sidecar(sidecar), size, fetch)
+      index.verify()
+      index.uncompressed_size()
+    } else {
+      @indexlib.verify_source(size, fetch)
+    }
+    println("verified_bytes=\{verified}")
+  })
 }
 
 ///|
@@ -196,10 +220,7 @@ fn command() -> Unit raise {
         println("uncompressed_bytes=\{index.uncompressed_size()}")
         println("checkpoints=\{index.checkpoint_count()}")
       })
-    [_, _, "verify", path] =>
-      with_index(path, false, 9223372036854775807L, index => {
-        println("verified_bytes=\{index.uncompressed_size()}")
-      })
+    [_, _, "verify", path] => verify(path)
     _ => {
       write_error(usage)
       @env.exit(2)
@@ -211,7 +232,14 @@ fn command() -> Unit raise {
 fn main {
   command() catch {
     error => {
-      write_error("gzindex: " + error.to_string())
+      let message = match error {
+        @indexlib.IndexError::SourceMismatch =>
+          "sidecar belongs to a different gzip file. Run build to refresh the index."
+        @indexlib.IndexError::InvalidIndex =>
+          "sidecar is invalid or disagrees with the gzip stream. Run build to refresh the index."
+        _ => error.to_string()
+      }
+      write_error("gzindex: " + message)
       @env.exit(1)
     }
   }

@@ -14,6 +14,8 @@ pub fn load_index(Bytes, Bytes) -> Index raise
 
 pub fn load_index_from(Bytes, Int64, (Int64, Int32) -> Bytes raise) -> Index raise
 
+pub fn verify_source(Int64, (Int64, Int32) -> Bytes raise) -> Int64 raise
+
 // Errors
 #derive(@debug.Debug)
 pub suberror IndexError {
@@ -37,6 +39,7 @@ pub fn Index::read_range(Self, Int64, Int32) -> Bytes raise
 pub fn Index::read_range_to(Self, Int64, Int64, (Bytes) -> Unit raise) -> Int64 raise
 pub fn Index::to_sidecar(Self) -> Bytes raise
 pub fn Index::uncompressed_size(Self) -> Int64
+pub fn Index::verify(Self) -> Unit raise
 
 // Type aliases
 

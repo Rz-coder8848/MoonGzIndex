@@ -135,30 +135,14 @@ pub fn build_index_from(
   interval~ : Int64 = 1048576L,
 ) -> Index raise {
   guard interval > 0L else { raise IndexError::InvalidInterval }
-  guard size > 0L else { raise IndexError::Truncated }
   let source = Source::new(size, fetch)
-  let bits = { source, byte: 0L, bit: 0, }
   let points = []
-  let mut original = 0L
+  let mut last = 0L
   let mut index_bytes = 36
-  while bits.byte < size {
-    header(bits)
-    let window = Window::new(b"")
-    let start = original
-    let mut last = original
-    let mut crc = 0xffffffffU
-    let emit = fn(byte) raise {
-      guard original < 9223372036854775807L else {
-        raise IndexError::SizeOverflow
-      }
-      original += 1L
-      window.put(byte)
-      crc = crc_byte(crc, byte)
-      true
-    }
-    let mut added = false
-    while true {
-      if !added || original - last >= interval {
+  let original = scan_members(
+    source,
+    (bits, original, window, first) => {
+      if first || original - last >= interval {
         guard index_bytes <= sidecar_limit - 24 - window.filled else {
           raise IndexError::IndexTooLarge
         }
@@ -170,27 +154,101 @@ pub fn build_index_from(
           history: window.snapshot(),
         })
         last = original
-        added = true
       }
+    },
+    original => {
+      if last == original {
+        guard points.pop() is Some(point) else { return }
+        index_bytes -= 24 + point.history.length()
+      }
+    },
+  )
+  { source, points, size: original, }
+}
+
+///|
+fn scan_members(
+  source : Source,
+  on_block : (BitReader, Int64, Window, Bool) -> Unit raise,
+  on_member_end : (Int64) -> Unit,
+) -> Int64 raise {
+  guard source.size > 0L else { raise IndexError::Truncated }
+  let bits = { source, byte: 0L, bit: 0, }
+  let mut original = 0L
+  while bits.byte < source.size {
+    header(bits)
+    let window = Window::new(b"")
+    let member_start = original
+    let mut crc = 0xffffffffU
+    let emit = fn(byte) raise {
+      guard original < 9223372036854775807L else {
+        raise IndexError::SizeOverflow
+      }
+      original += 1L
+      window.put(byte)
+      crc = crc_byte(crc, byte)
+      true
+    }
+    let mut first = true
+    while true {
+      on_block(bits, original, window, first)
+      first = false
       let (final_block, _) = decode_block(bits, window, emit)
       if final_block {
         break
-      }
-    }
-    if last == original {
-      if points.pop() is Some(point) {
-        index_bytes -= 24 + point.history.length()
       }
     }
     bits.align()
     let expected_crc = read_u32(bits)
     let expected_size = read_u32(bits)
     guard expected_crc == (crc ^ 0xffffffffU) &&
-      expected_size == (original - start).reinterpret_as_uint64().to_uint() else {
+      expected_size ==
+      (original - member_start).reinterpret_as_uint64().to_uint() else {
       raise IndexError::InvalidTrailer
     }
+    on_member_end(original)
   }
-  { source, points, size: original, }
+  original
+}
+
+///|
+/// Verify every gzip trailer and return the uncompressed size without building
+/// an index.
+pub fn verify_source(
+  size : Int64,
+  fetch : (Int64, Int32) -> Bytes raise,
+) -> Int64 raise {
+  scan_members(Source::new(size, fetch), (_, _, _, _) => (), _ => ())
+}
+
+///|
+/// Scan the source and validate the position, output offset and history of
+/// every saved checkpoint. The sidecar format remains MGZI v1.
+pub fn Index::verify(self : Index) -> Unit raise {
+  let mut next = 0
+  let source = Source::new(self.source.size, self.source.fetch)
+  let total = scan_members(
+    source,
+    (bits, offset, window, _) => {
+      if next < self.points.length() {
+        let point = self.points[next]
+        guard point.byte > bits.byte ||
+          (point.byte == bits.byte && point.bit >= bits.bit) else {
+          raise IndexError::InvalidIndex
+        }
+        if point.byte == bits.byte && point.bit == bits.bit {
+          guard point.original == offset && point.history == window.snapshot() else {
+            raise IndexError::InvalidIndex
+          }
+          next += 1
+        }
+      }
+    },
+    _ => (),
+  )
+  guard total == self.size && next == self.points.length() else {
+    raise IndexError::InvalidIndex
+  }
 }
 
 ///|

@@ -177,3 +177,28 @@ test "streaming propagates sink errors and leaves subsequent reads usable" {
   assert_eq(callbacks, 1)
   assert_eq(index.read_range(99999L, 2), b"QQ")
 }
+
+///|
+test "verify accepts empty members around nonempty checkpoints" {
+  let empty = @gzip.compress(b""[:])
+  let data = empty + @gzip.compress(b"abc"[:]) + empty
+  let index = @moon_gzindex.load_index(
+    @moon_gzindex.build_index(data).to_sidecar(),
+    data,
+  )
+  assert_eq(index.checkpoint_count(), 1)
+  index.verify()
+  assert_eq(
+    @moon_gzindex.verify_source(data.length().to_int64(), (offset, length) => {
+      Bytes::makei(length, i => data[offset.to_int() + i])
+    }),
+    3L,
+  )
+
+  let empty_index = @moon_gzindex.load_index(
+    @moon_gzindex.build_index(empty + empty).to_sidecar(),
+    empty + empty,
+  )
+  assert_eq(empty_index.checkpoint_count(), 0)
+  empty_index.verify()
+}

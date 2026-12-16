@@ -75,6 +75,36 @@ def check_ranges(path, compressed, offsets, interval):
     return sidecar
 
 
+def verify_stale_history(directory):
+    # The second member changes at byte 60,000 and gets its own valid trailer.
+    # Neither change lies in the head, middle or tail sampled by MGZI v1.
+    plain = b"A" * 80000
+    member = gzip.compress(plain, compresslevel=0)
+    changed = gzip.compress(plain[:60000] + b"B" + plain[60001:], compresslevel=0)
+    original = member * 5
+    replacement = member + changed + member * 3
+    tail = len(original) - 4096
+    assert len(original) == len(replacement)
+    for offset in (0, tail // 2, tail):
+        assert original[offset : offset + 4096] == replacement[offset : offset + 4096]
+    assert gzip.decompress(replacement) != gzip.decompress(original)
+
+    path = directory / "stale.gz"
+    path.write_bytes(original)
+    assert run("verify", path) == b"verified_bytes=400000\n"
+    run("build", path, 1)
+    sidecar = Path(str(path) + ".mgzi")
+    initial_index = sidecar.read_bytes()
+    assert run("verify", path) == b"verified_bytes=400000\n"
+
+    path.write_bytes(replacement)
+    assert b"uncompressed_bytes=400000" in run("info", path)
+    run("verify", path, success=False)
+    assert sidecar.read_bytes() == initial_index
+    run("build", path, 1)
+    assert run("verify", path) == b"verified_bytes=400000\n"
+
+
 def main():
     random_gen = random.Random(781)
     first = bytes(range(256)) * 1200
@@ -119,6 +149,7 @@ def main():
         total = sum(map(len, chunks))
         ranges = [(random_gen.randrange(total), random_gen.randrange(1, 2049)) for _ in range(8)]
         check_ranges(path, data, ranges, 16384)
+        verify_stale_history(Path(tmp))
     print("CLI range, block alignment, sidecar reuse and invalid-input checks passed.")
 
 
