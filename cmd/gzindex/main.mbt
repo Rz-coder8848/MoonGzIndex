@@ -182,16 +182,65 @@ fn with_source(
 }
 
 ///|
+priv struct QueryOptions {
+  require_index : Bool
+  scan_limit : Int64?
+  output : String?
+  as_json : Bool
+}
+
+///|
+fn parse_query_options(
+  args : ArrayView[String],
+  for_read : Bool,
+) -> QueryOptions raise {
+  let mut pending = args
+  let mut require_index = false
+  let mut scan_limit = None
+  let mut output = None
+  let mut as_json = false
+  while true {
+    match pending {
+      [] => break
+      ["--require-index", .. rest] if !require_index => {
+        require_index = true
+        pending = rest
+      }
+      ["--max-output", limit, .. rest] if scan_limit is None => {
+        scan_limit = Some(parse_decimal(limit, 9223372036854775807L))
+        pending = rest
+      }
+      ["-o" | "--output", destination, .. rest] if for_read && output is None => {
+        output = Some(destination)
+        pending = rest
+      }
+      ["--json", .. rest] if !for_read && !as_json => {
+        as_json = true
+        pending = rest
+      }
+      [option, ..] => fail("invalid, duplicate or incomplete option: " + option)
+    }
+  }
+  { require_index, scan_limit, output, as_json, }
+}
+
+///|
 fn with_index(
   path : String,
+  options : QueryOptions,
   run : (@indexlib.Index) -> Unit raise,
 ) -> Unit raise {
+  let sidecar = path + ".mgzi"
+  let exists = sidecar_exists(sidecar)
+  guard exists || !options.require_index else {
+    fail("required sidecar is missing: " + sidecar + ". Run build first.")
+  }
   with_source(path, (size, fetch) => {
-    let sidecar = path + ".mgzi"
-    let index = if sidecar_exists(sidecar) {
+    let index = if exists {
       @indexlib.load_index_from(read_sidecar(sidecar), size, fetch)
     } else {
-      @indexlib.build_index_from(size, fetch)
+      let max_output_bytes = options.scan_limit.unwrap_or(9223372036854775807L)
+      @indexlib.build_index_from(size, fetch, max_output_bytes~)
     }
     run(index)
   })
@@ -238,11 +287,11 @@ fn read(
   path : String,
   start : String,
   size : String,
-  output : String?,
+  options : QueryOptions,
 ) -> Unit raise {
   let offset = parse_decimal(start, 9223372036854775807L)
   let length = parse_decimal(size, 9223372036854775807L)
-  with_index(path, index => {
+  with_index(path, options, index => {
     let emit = fn(fd) raise {
       ignore(
         index.read_range_to(offset, length, chunk => {
@@ -252,7 +301,7 @@ fn read(
         }),
       )
     }
-    match output {
+    match options.output {
       None => emit(1)
       Some(destination) => {
         let mut failure : Error? = None
@@ -276,9 +325,9 @@ fn read(
 }
 
 ///|
-fn info(path : String, as_json : Bool) -> Unit raise {
-  with_index(path, index => {
-    if as_json {
+fn info(path : String, options : QueryOptions) -> Unit raise {
+  with_index(path, options, index => {
+    if options.as_json {
       let stats = index.stats()
       let payload = @json.Json::object({
         "compressed_bytes": @json.Json::string(
@@ -306,8 +355,8 @@ fn info(path : String, as_json : Bool) -> Unit raise {
 let usage : String =
   #| Usage:
   #|   gzindex build FILE [INTERVAL] [--max-output BYTES]
-  #|   gzindex read FILE OFFSET LENGTH [-o OUTPUT]
-  #|   gzindex info FILE [--json]
+  #|   gzindex read FILE OFFSET LENGTH [-o OUTPUT] [--require-index] [--max-output BYTES]
+  #|   gzindex info FILE [--json] [--require-index] [--max-output BYTES]
   #|   gzindex verify FILE [--max-output BYTES]
 
 ///|
@@ -329,12 +378,10 @@ fn command() -> Unit raise {
         parse_decimal(interval, 9223372036854775807L),
         parse_decimal(limit, 9223372036854775807L),
       )
-    [_, _, "read", path, offset, length] => read(path, offset, length, None)
-    [_, _, "read", path, offset, length, "-o", output]
-    | [_, _, "read", path, offset, length, "--output", output] =>
-      read(path, offset, length, Some(output))
-    [_, _, "info", path] => info(path, false)
-    [_, _, "info", path, "--json"] => info(path, true)
+    [_, _, "read", path, offset, length, .. args] =>
+      read(path, offset, length, parse_query_options(args, true))
+    [_, _, "info", path, .. args] =>
+      info(path, parse_query_options(args, false))
     [_, _, "verify", path] => verify(path, 9223372036854775807L)
     [_, _, "verify", path, "--max-output", limit] =>
       verify(path, parse_decimal(limit, 9223372036854775807L))

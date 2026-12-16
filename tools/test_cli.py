@@ -236,6 +236,52 @@ def check_scan_limits(directory):
     assert result.returncode != 0 and b"InvalidTrailer" in result.stderr
 
 
+def check_query_scan_policy(directory):
+    source = directory / "query-policy.gz"
+    plain = bytes(range(128)) * 10
+    source.write_bytes(gzip.compress(plain, mtime=0))
+    sidecar = Path(str(source) + ".mgzi")
+    out = directory / "query.out"
+
+    for args in (
+        ("read", source, 8, 3, "-o", out, "--require-index"),
+        ("info", source, "--require-index", "--json"),
+    ):
+        result = invoke(*args)
+        assert result.returncode != 0 and b"required sidecar is missing" in result.stderr
+        assert not result.stdout
+    for args in (
+        ("read", source, 8, 3, "--max-output", len(plain) - 1, "-o", out),
+        ("info", source, "--json", "--max-output", len(plain) - 1),
+    ):
+        result = invoke(*args)
+        assert result.returncode != 0 and b"scan limit" in result.stderr
+        assert not result.stdout
+    assert not out.exists() and not sidecar.exists()
+
+    assert run("read", source, 8, 3, "--max-output", len(plain)) == plain[8:11]
+    temporary = json.loads(run("info", source, "--max-output", len(plain), "--json"))
+    assert temporary["uncompressed_bytes"] == str(len(plain))
+    assert not sidecar.exists()
+
+    run("build", source)
+    saved = sidecar.read_bytes()
+    assert run("read", source, 8, 3, "--require-index", "--max-output", 0, "-o", out) == b""
+    assert out.read_bytes() == plain[8:11]
+    from_sidecar = json.loads(run("info", source, "--max-output", 0, "--json", "--require-index"))
+    assert from_sidecar == temporary and saved == sidecar.read_bytes()
+
+    run("info", source, "--require-index", "--require-index", success=False)
+    run("read", source, 0, 1, "--max-output", success=False)
+    run("read", source, 0, 1, "--json", success=False)
+    run("info", source, "-o", out, success=False)
+
+    sidecar.write_bytes(saved[:-1])
+    run("read", source, 0, 1, "--require-index", success=False)
+    run("info", source, "--max-output", len(plain), success=False)
+    assert sidecar.read_bytes() == saved[:-1]
+
+
 def main():
     random_gen = random.Random(781)
     first = bytes(range(256)) * 1200
@@ -285,6 +331,7 @@ def main():
         check_partial_decode_cleanup(Path(tmp))
         check_checkpoint_tradeoff(Path(tmp))
         check_scan_limits(Path(tmp))
+        check_query_scan_policy(Path(tmp))
     print("CLI range, block alignment, sidecar reuse and invalid-input checks passed.")
 
 
