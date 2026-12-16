@@ -28,6 +28,7 @@ jobs:
           moon check --target js --deny-warn
           python tools/test_cli.py
           python tools/demo.py
+          python tools/package_cli.py _build/moongzindex-cli-smoke.zip
       - if: runner.os == 'Linux'
         run: moon test --target native
       - if: runner.os == 'Linux'

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- Added read --output for binary file export. Output is staged and committed only after successful decoding and flushing, without replacing existing files.
+- Added downloadable Node.js CLI bundles and a packaging script that tests the extracted JavaScript entry point.
+
 ## 0.3.1
 
 - Decode stored blocks with byte-wise input reads and resolve short Huffman codes through a nine-bit lookup table.

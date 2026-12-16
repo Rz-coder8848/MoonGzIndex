@@ -12,16 +12,16 @@ python tools/demo.py
 
 ## CLI
 
-Use MoonBit and Node.js 24. From the repository root, run these commands with a local gzip file named sample.gz.
+The [GitHub release](https://github.com/Rz-coder8848/MoonGzIndex/releases/latest) includes a CLI ZIP. Extract it and run node gzindex.js --help with Node.js 24. To compile and run from the repository, use MoonBit and Node.js 24 with a local gzip file named sample.gz.
 
 ~~~sh
 moon run --target js cmd/gzindex -- build sample.gz
 moon run --target js cmd/gzindex -- info sample.gz
-moon run --target js cmd/gzindex -- read sample.gz 1024 64 > slice.bin
+moon run --target js cmd/gzindex -- read sample.gz 1024 64 -o slice.bin
 moon run --target js cmd/gzindex -- verify sample.gz
 ~~~
 
-Build creates sample.gz.mgzi. Pass a positive interval after the path to change the default target spacing of 1 MiB. Actual gaps depend on DEFLATE block boundaries. Read reuses the sidecar if present and otherwise builds an index in memory. A stale or corrupt sidecar is an error. Rebuild it with build. Read sends bytes to stdout and diagnostics to stderr. Verify scans all members and checks CRC32 and ISIZE. When a sidecar exists, it also checks each saved checkpoint against the decoded block position, original byte offset and history window. A mismatch is reported with a rebuild instruction.
+Build creates sample.gz.mgzi. Pass a positive interval after the path to change the default target spacing of 1 MiB. Actual gaps depend on DEFLATE block boundaries. Read reuses the sidecar if present and otherwise builds an index in memory. A stale or corrupt sidecar is an error. Rebuild it with build. Without -o, read sends bytes to stdout and diagnostics to stderr. Use -o or --output to create a new file. The CLI stages output in the destination directory and publishes it after successful decoding and flushing. This mode requires a local filesystem that supports hard links. Existing destinations are preserved. Verify scans all members and checks CRC32 and ISIZE. When a sidecar exists, it also checks each saved checkpoint against the decoded block position, original byte offset and history window. A mismatch is reported with a rebuild instruction.
 
 Use known byte offsets to extract archived log entries, sample a compressed dataset repeatedly, or preview part of a binary archive.
 
