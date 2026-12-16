@@ -25,6 +25,18 @@ Build creates sample.gz.mgzi. Pass a positive interval after the path to change 
 
 Use known byte offsets to extract archived log entries, sample a compressed dataset repeatedly, or preview part of a binary archive.
 
+### Keep the index in another directory
+
+Set --index PATH on build, read, info and verify to use a specified sidecar. This is useful when the gzip directory is read-only or indexes are stored separately.
+
+~~~sh
+node gzindex.js build archive/sample.gz --index indexes/sample.mgzi
+node gzindex.js read archive/sample.gz 1024 64 --index indexes/sample.mgzi
+node gzindex.js verify archive/sample.gz --index indexes/sample.mgzi
+~~~
+
+Create the destination directory first. With --index, build creates a new file on a filesystem that supports hard links and preserves an existing destination. To rebuild, choose a new destination. Read, info and verify require the explicit path to exist and use it even if a colocated sidecar also exists.
+
 ### Limit full scans
 
 Build and verify accept --max-output BYTES. The limit applies to cumulative uncompressed bytes across all gzip members. A stream ending exactly at the limit still has its trailers checked. A build that exceeds the limit leaves any existing sidecar intact.

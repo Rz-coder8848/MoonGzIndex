@@ -56,9 +56,12 @@ def smoke(destination):
                 check=True,
             )
 
-        run("build", source)
-        run("read", source, 3, 138000, "-o", output)
-        run("verify", source)
+        index_directory = folder / "indexes"
+        index_directory.mkdir()
+        sidecar = index_directory / "release.mgzi"
+        run("build", source, "--index", sidecar)
+        run("read", source, 3, 138000, "-o", output, "--index", sidecar)
+        run("verify", source, "--index", sidecar)
         assert output.read_bytes() == plain[3:138003]
 
 

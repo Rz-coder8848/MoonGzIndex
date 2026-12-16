@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0
+
+- Added --index PATH to build, read, info and verify, so a sidecar can live outside the gzip directory.
+- Custom builds create a new index without overwriting an existing file. An explicit query path must exist and takes precedence over the colocated index.
+- Added separate-directory and no-clobber regressions. The default colocated index and MGZI v1 format remain compatible.
+
 ## 0.8.0
 
 - Added --require-index on read and info to reject queries when a sidecar is missing.

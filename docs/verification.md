@@ -10,6 +10,7 @@ Run the check, build and test commands in the README. CI covers Linux and Window
 | Batch reads | Preserve request order and EOF behavior, reject invalid ranges before positioned I/O, and assert that coalescing reduces compressed bytes requested by more than half on the overlap fixture |
 | Index statistics | Check JSON byte counts and spacing against an independent decoder of the saved sidecar |
 | Query scan policy | Require an existing sidecar, bound temporary scans, and confirm a corrupt sidecar is rejected without a fallback |
+| Separate index storage | Build the index in another directory, use it across all query commands, and preserve an existing destination and the gzip source |
 | Saved indexes | Build and reopen across processes, reject malformed sidecars and detect a source mismatch |
 | Positioned I/O | Assert that reopening and reading a late checkpoint skips the source prefix |
 | Large logical range | Read across 4 GiB in a 4,097-member concatenated file and check the bytes on both sides |
