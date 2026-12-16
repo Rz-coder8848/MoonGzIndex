@@ -39,7 +39,15 @@ jobs:
           if-no-files-found: ignore
       - run: |
           python tools/demo.py
-          python tools/package_cli.py _build/moongzindex-cli-smoke.zip
+          python tools/package_cli.py _build/MoonGzIndex-node24.zip --check-reproducible --checksum-file _build/MoonGzIndex-node24.zip.sha256
+      - name: Store verified CLI bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: cli-bundle-${{ matrix.os }}
+          path: |
+            _build/MoonGzIndex-node24.zip
+            _build/MoonGzIndex-node24.zip.sha256
+          if-no-files-found: error
       - if: runner.os == 'Linux'
         run: moon test --target native
       - if: runner.os == 'Linux'

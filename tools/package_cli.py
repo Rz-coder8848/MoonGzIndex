@@ -3,6 +3,7 @@
 import argparse
 import gzip
 import hashlib
+import io
 from pathlib import Path
 import subprocess
 import tempfile
@@ -23,19 +24,32 @@ Full documentation is at https://github.com/Rz-coder8848/MoonGzIndex.
 """
 
 
-def package(destination, core):
+def collect_inputs(core):
     license_bytes = (core / "LICENSE").read_bytes()
     notice_bytes = (core / "NOTICE").read_bytes()
     subprocess.run(
         ["moon", "build", "--release", "--target", "js"], cwd=ROOT, check=True
     )
     cli = ROOT / "_build/js/release/build/cmd/gzindex/gzindex.js"
-    with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("gzindex.js", cli.read_bytes())
-        archive.writestr("README.txt", QUICK_START)
-        archive.writestr("LICENSE", (ROOT / "LICENSE").read_bytes())
-        archive.writestr("MOONBIT-CORE-LICENSE", license_bytes)
-        archive.writestr("MOONBIT-CORE-NOTICE", notice_bytes)
+    return {
+        "gzindex.js": cli.read_bytes(),
+        "README.txt": QUICK_START.encode("utf-8"),
+        "LICENSE": (ROOT / "LICENSE").read_bytes(),
+        "MOONBIT-CORE-LICENSE": license_bytes,
+        "MOONBIT-CORE-NOTICE": notice_bytes,
+    }
+
+
+def encode_archive(inputs):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        for name in sorted(inputs):
+            member = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            member.create_system = 3
+            member.external_attr = 0o100644 << 16
+            archive.writestr(member, inputs[name], compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+    return out.getvalue()
+
 
 
 def smoke(destination):
@@ -69,11 +83,25 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
     parser.add_argument("--core-dir", type=Path, default=Path.home() / ".moon/lib/core")
+    parser.add_argument("--check-reproducible", action="store_true")
+    parser.add_argument("--checksum-file", type=Path)
     args = parser.parse_args()
-    package(args.destination, args.core_dir)
+
+    inputs = collect_inputs(args.core_dir)
+    bundle = encode_archive(inputs)
+    if args.check_reproducible:
+        reversed_inputs = dict(reversed(list(inputs.items())))
+        if bundle != encode_archive(reversed_inputs):
+            raise RuntimeError("repeat packaging produced different ZIP bytes")
+        print("Repeat packaging produced identical ZIP bytes.")
+    args.destination.write_bytes(bundle)
     smoke(args.destination)
-    digest = hashlib.sha256(args.destination.read_bytes()).hexdigest()
-    print(f"{digest}  {args.destination.name}")
+    digest = hashlib.sha256(bundle).hexdigest()
+    manifest = f"{digest}  {args.destination.name}\n"
+    if args.checksum_file is not None:
+        args.checksum_file.write_bytes(manifest.encode("utf-8"))
+    print(manifest, end="")
+
 
 
 if __name__ == "__main__":

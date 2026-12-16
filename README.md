@@ -12,7 +12,7 @@ python tools/demo.py
 
 ## CLI
 
-The [GitHub release](https://github.com/Rz-coder8848/MoonGzIndex/releases/latest) includes a CLI ZIP. Extract it and run node gzindex.js --help with Node.js 24. To compile and run from the repository, use MoonBit and Node.js 24 with a local gzip file named sample.gz.
+The [GitHub release](https://github.com/Rz-coder8848/MoonGzIndex/releases/latest) includes a CLI ZIP. The ZIP comes from the verified Linux CI build and has an accompanying SHA-256 file. Extract it and run node gzindex.js --help with Node.js 24. To compile and run from the repository, use MoonBit and Node.js 24 with a local gzip file named sample.gz.
 
 ~~~sh
 moon run --target js cmd/gzindex -- build sample.gz

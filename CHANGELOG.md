@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1
+
+- Repeated packaging with identical inputs produces identical ZIP bytes. CI checks this and smoke-tests the extracted bundle on Windows and Linux.
+- GitHub releases use the artifact tested by Linux CI and include a downloadable SHA-256 checksum.
+
 ## 0.9.0
 
 - Added --index PATH to build, read, info and verify, so a sidecar can live outside the gzip directory.

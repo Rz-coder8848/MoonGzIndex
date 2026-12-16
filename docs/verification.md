@@ -38,10 +38,12 @@ To test an extracted release without rebuilding, pass --cli /path/to/gzindex.js.
 Use Node.js 24, Python 3 and MoonBit to package the CLI.
 
 ~~~sh
-python tools/package_cli.py MoonGzIndex-node24.zip
+python tools/package_cli.py MoonGzIndex-node24.zip --check-reproducible --checksum-file MoonGzIndex-node24.zip.sha256
 ~~~
 
-The script includes the project license and MoonBit core license and notices. It runs the JavaScript entry point extracted from the ZIP, builds an index, exports a range and checks its bytes. The printed SHA-256 identifies the resulting asset.
+The script includes the project license and MoonBit core license and notices. It runs the JavaScript entry point extracted from the ZIP, builds an index, exports a range and checks its bytes. The packer fixes ZIP member order, timestamps and permissions. The reproducibility check packages identical input bytes twice, with reversed input order on the second pass, and requires identical output bytes. This check concerns ZIP packaging with the same compiled JavaScript, notices and compression implementation.
+
+The release ZIP comes from the successful Linux GitHub Actions job for the release commit. Both platforms run the extracted CLI before uploading the bundle and checksum. The release publishes a SHA-256 checksum file alongside the ZIP. To verify on Linux, run sha256sum -c with the downloaded checksum file as its argument. In PowerShell, run Get-FileHash -Algorithm SHA256 on the ZIP and compare the result with the checksum file.
 
 ## Checkpoint spacing
 
