@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+- Added ByteRange and Index::read_ranges. Overlapping and adjacent requests share a decode, and results retain request order.
+- Added a cross-member batch example and an instrumented test that compares compressed bytes requested against separate reads. The sidecar format is unchanged.
+
 ## 0.4.0
 
 - Added read --output for binary file export. Output is staged and committed only after successful decoding and flushing, without replacing existing files.

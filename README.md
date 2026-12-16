@@ -47,6 +47,26 @@ The library also exposes Index::verify for checking a loaded index and verify_so
 
 The CLI reads through a 64 KiB input cache. CLI output is streamed in chunks of at most 64 KiB. Memory also scales with the checkpoint index. Large reads that fail midway can leave a partial output stream, so check the exit status before using redirected output. The sidecar is capped at 64 MiB. Increase checkpoint spacing if a file reaches that limit. The indexed formats are standard gzip and concatenated gzip members. Use trusted sidecars and rebuild the index after source changes.
 
+### Batch reads
+
+For a group of known record offsets, use index.read_ranges to coalesce overlapping or adjacent reads. The results follow the original request order, including duplicates and empty ranges. Each range uses the same EOF rules as read_range. The batch API keeps the results in memory. Use read_range_to when you need to stream a large range.
+
+~~~moonbit
+fn extract_batch(index : @gzindex.Index) -> Array[Bytes] raise {
+  let requests : Array[@gzindex.ByteRange] = [
+    { offset: 2048L, length: 512 },
+    { offset: 1800L, length: 512 },
+  ]
+  index.read_ranges(requests[:])
+}
+~~~
+
+Try the example, which uses unsorted ranges and crosses a gzip member boundary.
+
+~~~sh
+moon run --target wasm-gc examples/batch
+~~~
+
 ## Tests
 
 ~~~sh

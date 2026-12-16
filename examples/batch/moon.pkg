@@ -1,0 +1,10 @@
+import {
+  "Rz-coder8848/moon_gzindex" @gzindex,
+  "moonbitlang/core/compress/gzip",
+}
+
+pkgtype(kind: "executable")
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/compress/gzip" ],
+)
