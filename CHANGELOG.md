@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+- Decode stored blocks with byte-wise input reads and resolve short Huffman codes through a nine-bit lookup table.
+- Preserve exact DEFLATE bit positions and the MGZI v1 format. Added regression coverage for all starting bit positions and canonical Huffman fallback through 15 bits.
+- Added matched stored and dynamic gzip workloads to the reproducible benchmark.
+
 ## 0.3.0
 
 - The verify command now checks each checkpoint in an existing sidecar against the gzip block layout and decoded history.

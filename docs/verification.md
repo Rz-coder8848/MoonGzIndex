@@ -17,10 +17,27 @@ Run the check, build and test commands in the README. CI covers Linux and Window
 
 ## CLI benchmark
 
-Run the following with Python 3.12, Node.js 24 and MoonBit.
+Run with Python 3.12, Node.js 24 and MoonBit.
 
 ~~~sh
 python tools/benchmark.py
 ~~~
 
-In the v0.1.0 baseline on a Windows development machine with Node.js 24.21.0, the fixture was an 8 MiB deterministic stored gzip. Building the index took about 3.00 s and produced a 229,604-byte sidecar. Over five separate process invocations per mode, the median time to read 2 KiB near the end was 3.15 s without a saved index and 0.346 s with it. Both measurements include Node.js startup. The no-sidecar command validates and indexes the source before serving the range. The benchmark measures these two CLI paths on the fixture, and timings depend on machine and block layout.
+For a same-machine comparison against v0.3.0, compile the baseline in a separate checkout, then pass its compiled JS to the current benchmark.
+
+~~~sh
+git clone --branch v0.3.0 --depth 1 https://github.com/Rz-coder8848/MoonGzIndex.git ../moongzindex-baseline
+cd ../moongzindex-baseline
+moon build --release --target js
+cd -
+python tools/benchmark.py --baseline ../moongzindex-baseline/_build/js/release/build/cmd/gzindex/gzindex.js
+~~~
+
+Both versions were compiled in release mode. The table reports medians from five alternating runs per version on Windows, Ryzen 7 8845H, Node.js 24.21.0 and Python 3.12.4. CLI startup is included. Each indexed read returns 2 KiB near the end of the file.
+
+| Workload | v0.3.0 build | v0.3.1 build | v0.3.0 indexed read | v0.3.1 indexed read |
+| --- | ---: | ---: | ---: | ---: |
+| Stored DEFLATE, 8,388,608 uncompressed bytes | 2743.0 ms | 608.9 ms | 326.8 ms | 149.8 ms |
+| Dynamic Huffman, 8,010,000 uncompressed bytes | 1093.5 ms | 588.6 ms | 184.0 ms | 145.3 ms |
+
+Both versions produced identical sidecars and expected byte slices for these fixtures. These figures describe the two deterministic workloads and vary with source layout, storage and machine.
