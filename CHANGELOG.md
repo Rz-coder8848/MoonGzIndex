@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- Added --require-index on read and info to reject queries when a sidecar is missing.
+- Added --max-output to read and info for temporary index builds. A present sidecar is reused, and an invalid sidecar still fails.
+- Added tests for strict reuse, bounded fallback, option validation and compatibility with file export.
+
 ## 0.7.0
 
 - Added optional uncompressed-byte budgets for index builds and full verification. CLI build and verify expose the same limit through --max-output.

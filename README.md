@@ -36,6 +36,17 @@ moon run --target js cmd/gzindex -- verify sample.gz --max-output 1073741824
 
 Library callers can set max_output_bytes on build_index, build_index_from, verify_source and Index::verify. This bound covers decoded bytes. A positioned source may still prefetch compressed input, and the option does not bound execution time or header parsing.
 
+### Control implicit indexing
+
+Read and info accept --require-index to reject a query when the sidecar is missing. Without that flag, a missing sidecar is built in memory. You can cap that temporary build with --max-output BYTES.
+
+~~~sh
+moon run --target js cmd/gzindex -- read sample.gz 1024 64 --require-index -o slice.bin
+moon run --target js cmd/gzindex -- info sample.gz --json --max-output 1073741824
+~~~
+
+For these two commands, the limit applies only to temporary index construction. A query served by an existing sidecar still uses its requested range length. A corrupt or mismatched sidecar is an error. Run build explicitly to replace it.
+
 ### Tune checkpoint spacing
 
 Use info FILE --json to inspect compressed and uncompressed size, checkpoint count, saved history bytes, encoded sidecar size and the longest uncompressed span between checkpoints. The span includes the final checkpoint to EOF. It indicates how much data may need to be decoded before reaching a target byte. Requested spacing is a target because checkpoints occur only at DEFLATE block boundaries.
