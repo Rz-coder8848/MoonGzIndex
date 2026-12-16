@@ -8,15 +8,34 @@ priv struct BitReader {
 ///|
 fn BitReader::read(self : BitReader, width : Int32) -> Int32 raise {
   let mut value = 0
-  for i in 0..<width {
-    value = value | (((self.source.at(self.byte) >> self.bit) & 1) << i)
-    self.bit += 1
-    if self.bit == 8 {
-      self.byte += 1L
-      self.bit = 0
-    }
+  let mut used = 0
+  while used < width {
+    let take = (width - used).min(8 - self.bit)
+    let byte = self.source.at(self.byte)
+    let mask = (1 << take) - 1
+    value = value | (((byte >> self.bit) & mask) << used)
+    self.advance(take)
+    used += take
   }
   value
+}
+
+///|
+fn BitReader::advance(self : BitReader, width : Int32) -> Unit {
+  let end = self.bit + width
+  if end >= 8 {
+    self.byte += (end >> 3).to_int64()
+  }
+  self.bit = end & 7
+}
+
+///|
+/// The gzip trailer provides bytes after the final DEFLATE symbol. Peeking
+/// never advances the cursor, so block boundaries retain their exact offset.
+fn BitReader::prefix(self : BitReader) -> Int32 raise {
+  let low = self.source.at(self.byte)
+  let high = self.source.at(self.byte + 1L)
+  ((low | (high << 8)) >> self.bit) & 511
 }
 
 ///|
@@ -31,6 +50,7 @@ fn BitReader::align(self : BitReader) -> Unit {
 priv struct Huffman {
   counts : FixedArray[Int32]
   symbols : FixedArray[Int32]
+  prefix : FixedArray[Int32]
 }
 
 ///|
@@ -58,11 +78,36 @@ fn huffman(lengths : Array[Int32], complete~ : Bool = true) -> Huffman raise {
       offsets[width] += 1
     }
   }
-  { counts, symbols, }
+  // Index by the next nine wire bits. A short code occupies every suffix
+  // combination; zero entries fall back to canonical decoding for long codes.
+  let prefix = FixedArray::make(512, 0)
+  let mut symbol_index = 0
+  let mut code = 0
+  for width in 1..<=9 {
+    for i in 0..<counts[width] {
+      let canonical = code + i
+      let mut wire = 0
+      for bit in 0..<width {
+        wire = (wire << 1) | ((canonical >> bit) & 1)
+      }
+      let entry = (symbols[symbol_index] << 4) | width
+      symbol_index += 1
+      for suffix in 0..<(1 << (9 - width)) {
+        prefix[wire | (suffix << width)] = entry
+      }
+    }
+    code = (code + counts[width]) << 1
+  }
+  { counts, symbols, prefix, }
 }
 
 ///|
 fn Huffman::decode(self : Huffman, bits : BitReader) -> Int32 raise {
+  let entry = self.prefix[bits.prefix()]
+  if entry != 0 {
+    bits.advance(entry & 15)
+    return entry >> 4
+  }
   let mut code = 0
   let mut first = 0
   let mut index = 0
