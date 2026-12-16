@@ -34,7 +34,7 @@ extern "js" fn read_at(fd : Int32, position : Int64, length : Int32) -> Bytes =
   #|     return out.subarray(0, got)
   #|   } catch (error) {
   #|     console.error("gzindex: " + error.message)
-  #|     process.exit(1)
+  #|     return Buffer.alloc(0)
   #|   }
   #| }
 
@@ -91,13 +91,13 @@ extern "js" fn save_sidecar(path : String, data : Bytes) -> Bool =
   #| }
 
 ///|
-extern "js" fn write_output(data : Bytes) -> Bool =
-  #| data => {
+extern "js" fn write_bytes(fd : Int32, data : Bytes) -> Bool =
+  #| (fd, data) => {
   #|   try {
   #|     const fs = process.getBuiltinModule("node:fs")
   #|     let written = 0
   #|     while (written < data.length) {
-  #|       const count = fs.writeSync(1, data, written, data.length - written)
+  #|       const count = fs.writeSync(fd, data, written, data.length - written)
   #|       if (count === 0) return false
   #|       written += count
   #|     }
@@ -105,6 +105,44 @@ extern "js" fn write_output(data : Bytes) -> Bool =
   #|   } catch (error) {
   #|     console.error("gzindex: " + error.message)
   #|     return false
+  #|   }
+  #| }
+
+///|
+/// Keep the destination absent until decoding and all output writes succeed.
+extern "js" fn save_range(path : String, emit : (Int32) -> Bool) -> Bool =
+  #| (path, emit) => {
+  #|   const fs = process.getBuiltinModule("node:fs")
+  #|   const paths = process.getBuiltinModule("node:path")
+  #|   let directory
+  #|   let temporary
+  #|   let fd
+  #|   try {
+  #|     if (fs.lstatSync(path, { throwIfNoEntry: false }) !== undefined) {
+  #|       throw new Error("output already exists: " + path)
+  #|     }
+  #|     directory = fs.mkdtempSync(paths.join(paths.dirname(path), ".gzindex-range-"))
+  #|     temporary = paths.join(directory, "output")
+  #|     fd = fs.openSync(temporary, "wx")
+  #|     if (!emit(fd)) return false
+  #|     fs.fsyncSync(fd)
+  #|     const toClose = fd
+  #|     fd = undefined
+  #|     fs.closeSync(toClose)
+  #|     // linkSync creates the destination only if the name is still unused.
+  #|     fs.linkSync(temporary, path)
+  #|     return true
+  #|   } catch (error) {
+  #|     console.error("gzindex: " + error.message)
+  #|     return false
+  #|   } finally {
+  #|     try {
+  #|       if (fd !== undefined) fs.closeSync(fd)
+  #|       if (temporary !== undefined && fs.existsSync(temporary)) fs.unlinkSync(temporary)
+  #|       if (directory !== undefined) fs.rmdirSync(directory)
+  #|     } catch (error) {
+  #|       console.error("gzindex: unable to remove temporary output: " + error.message)
+  #|     }
   #|   }
   #| }
 
@@ -188,10 +226,52 @@ fn build(path : String, interval : Int64) -> Unit raise {
 }
 
 ///|
+fn read(
+  path : String,
+  start : String,
+  size : String,
+  output : String?,
+) -> Unit raise {
+  let offset = parse_decimal(start, 9223372036854775807L)
+  let length = parse_decimal(size, 9223372036854775807L)
+  with_index(path, true, 1048576L, index => {
+    let emit = fn(fd) raise {
+      ignore(
+        index.read_range_to(offset, length, chunk => {
+          guard write_bytes(fd, chunk) else {
+            fail("unable to write the requested range")
+          }
+        }),
+      )
+    }
+    match output {
+      None => emit(1)
+      Some(destination) => {
+        let mut failure : Error? = None
+        let saved = save_range(destination, fd => {
+          try emit(fd) catch {
+            error => {
+              failure = Some(error)
+              false
+            }
+          } noraise {
+            _ => true
+          }
+        })
+        if failure is Some(error) {
+          raise error
+        }
+        guard saved else { fail("unable to save the requested range") }
+      }
+    }
+  })
+}
+
+///|
 let usage : String =
   #| Usage:
   #|   gzindex build FILE [INTERVAL]
-  #|   gzindex read FILE OFFSET LENGTH
+  #|   gzindex read FILE OFFSET LENGTH [-o OUTPUT]
   #|   gzindex info FILE
   #|   gzindex verify FILE
 
@@ -202,19 +282,10 @@ fn command() -> Unit raise {
     [_, _, "build", path] => build(path, 1048576L)
     [_, _, "build", path, interval] =>
       build(path, parse_decimal(interval, 9223372036854775807L))
-    [_, _, "read", path, offset, length] => {
-      let offset = parse_decimal(offset, 9223372036854775807L)
-      let length = parse_decimal(length, 9223372036854775807L)
-      with_index(path, true, 1048576L, index => {
-        ignore(
-          index.read_range_to(offset, length, chunk => {
-            guard write_output(chunk) else {
-              fail("unable to write the requested range")
-            }
-          }),
-        )
-      })
-    }
+    [_, _, "read", path, offset, length] => read(path, offset, length, None)
+    [_, _, "read", path, offset, length, "-o", output]
+    | [_, _, "read", path, offset, length, "--output", output] =>
+      read(path, offset, length, Some(output))
     [_, _, "info", path] =>
       with_index(path, true, 1048576L, index => {
         println("uncompressed_bytes=\{index.uncompressed_size()}")

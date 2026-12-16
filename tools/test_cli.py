@@ -11,11 +11,15 @@ import zlib
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run(*args, success=True):
-    result = subprocess.run(
+def invoke(*args):
+    return subprocess.run(
         ["moon", "run", "--target", "js", "cmd/gzindex", "--", *map(str, args)],
         cwd=ROOT, capture_output=True, check=False,
     )
+
+
+def run(*args, success=True):
+    result = invoke(*args)
     if success:
         assert result.returncode == 0, result.stderr
     else:
@@ -105,6 +109,61 @@ def verify_stale_history(directory):
     assert run("verify", path) == b"verified_bytes=400000\n"
 
 
+def check_output_files(directory):
+    source = directory / "export.gz"
+    plain = bytes(range(256)) * 1000
+    compressed = gzip.compress(plain)
+    source.write_bytes(compressed)
+    run("build", source)
+    destination = directory / "slice with spaces.bin"
+
+    assert run("read", source, 17, 150000, "-o", destination) == b""
+    expected = plain[17:150017]
+    assert destination.read_bytes() == expected
+    run("read", source, 0, 1, "--output", destination, success=False)
+    assert destination.read_bytes() == expected
+    run("read", source, 0, 1, "-o", source, success=False)
+    assert source.read_bytes() == compressed
+
+    empty = directory / "empty.bin"
+    run("read", source, len(plain), 8, "--output", empty)
+    assert empty.read_bytes() == b""
+    absent = directory / "absent.bin"
+    run("read", source, len(plain) + 1, 1, "-o", absent, success=False)
+    assert not absent.exists()
+    assert not list(directory.glob(".gzindex-range-*"))
+
+
+def check_partial_decode_cleanup(directory):
+    # Damage a stored block beyond the first output chunk in member two.
+    # The damaged byte lies outside all regions sampled when loading MGZI v1.
+    plain = b"X" * 220000
+    member = gzip.compress(plain, compresslevel=0)
+    source = directory / "partial.gz"
+    original = member * 5
+    source.write_bytes(original)
+    run("build", source)
+
+    block = 10
+    scanned = 0
+    while scanned < 65536:
+        assert member[block] & 7 == 0
+        length = struct.unpack_from("<H", member, block + 1)[0]
+        scanned += length
+        block += 5 + length
+    broken = bytearray(original)
+    broken[len(member) + block + 3] ^= 1
+    source.write_bytes(broken)
+    partial = invoke("read", source, len(plain), len(plain))
+    assert partial.returncode != 0 and len(partial.stdout) >= 65536
+    assert partial.stdout == plain[:len(partial.stdout)]
+
+    destination = directory / "incomplete.bin"
+    run("read", source, len(plain), len(plain), "-o", destination, success=False)
+    assert not destination.exists()
+    assert not list(directory.glob(".gzindex-range-*"))
+
+
 def main():
     random_gen = random.Random(781)
     first = bytes(range(256)) * 1200
@@ -150,6 +209,8 @@ def main():
         ranges = [(random_gen.randrange(total), random_gen.randrange(1, 2049)) for _ in range(8)]
         check_ranges(path, data, ranges, 16384)
         verify_stale_history(Path(tmp))
+        check_output_files(Path(tmp))
+        check_partial_decode_cleanup(Path(tmp))
     print("CLI range, block alignment, sidecar reuse and invalid-input checks passed.")
 
 
