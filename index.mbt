@@ -51,6 +51,8 @@ pub suberror IndexError {
   InvalidDeflate
   InvalidTrailer
   InvalidInterval
+  InvalidOutputLimit
+  OutputLimitExceeded(Int64)
   IndexTooLarge
   InvalidIndex
   SourceMismatch
@@ -115,7 +117,12 @@ fn read_u32(bits : BitReader) -> UInt32 raise {
 
 ///|
 /// Build an index over a gzip buffer, validating all member trailers.
-pub fn build_index(source : Bytes, interval~ : Int64 = 1048576L) -> Index raise {
+/// max_output_bytes limits total decoded bytes across all gzip members.
+pub fn build_index(
+  source : Bytes,
+  interval~ : Int64 = 1048576L,
+  max_output_bytes~ : Int64 = 9223372036854775807L,
+) -> Index raise {
   build_index_from(
     source.length().to_int64(),
     fn(offset, len) {
@@ -123,6 +130,7 @@ pub fn build_index(source : Bytes, interval~ : Int64 = 1048576L) -> Index raise 
       Bytes::makei(len, i => source[start + i])
     },
     interval~,
+    max_output_bytes~,
   )
 }
 
@@ -133,6 +141,7 @@ pub fn build_index_from(
   size : Int64,
   fetch : (Int64, Int32) -> Bytes raise,
   interval~ : Int64 = 1048576L,
+  max_output_bytes~ : Int64 = 9223372036854775807L,
 ) -> Index raise {
   guard interval > 0L else { raise IndexError::InvalidInterval }
   let source = Source::new(size, fetch)
@@ -141,6 +150,7 @@ pub fn build_index_from(
   let mut index_bytes = sidecar_header_bytes + sidecar_trailer_bytes
   let original = scan_members(
     source,
+    max_output_bytes,
     (bits, original, window, first) => {
       if first || original - last >= interval {
         guard index_bytes <=
@@ -170,9 +180,11 @@ pub fn build_index_from(
 ///|
 fn scan_members(
   source : Source,
+  max_output_bytes : Int64,
   on_block : (BitReader, Int64, Window, Bool) -> Unit raise,
   on_member_end : (Int64) -> Unit,
 ) -> Int64 raise {
+  guard max_output_bytes >= 0L else { raise IndexError::InvalidOutputLimit }
   guard source.size > 0L else { raise IndexError::Truncated }
   let bits = { source, byte: 0L, bit: 0, }
   let mut original = 0L
@@ -182,8 +194,11 @@ fn scan_members(
     let member_start = original
     let mut crc = 0xffffffffU
     let emit = fn(byte) raise {
-      guard original < 9223372036854775807L else {
-        raise IndexError::SizeOverflow
+      guard original < max_output_bytes else {
+        if original == 9223372036854775807L {
+          raise IndexError::SizeOverflow
+        }
+        raise IndexError::OutputLimitExceeded(max_output_bytes)
       }
       original += 1L
       window.put(byte)
@@ -218,18 +233,25 @@ fn scan_members(
 pub fn verify_source(
   size : Int64,
   fetch : (Int64, Int32) -> Bytes raise,
+  max_output_bytes~ : Int64 = 9223372036854775807L,
 ) -> Int64 raise {
-  scan_members(Source::new(size, fetch), (_, _, _, _) => (), _ => ())
+  scan_members(Source::new(size, fetch), max_output_bytes, (_, _, _, _) => (), _ => {
+    ()
+  })
 }
 
 ///|
 /// Scan the source and validate the position, output offset and history of
 /// every saved checkpoint. The sidecar format remains MGZI v1.
-pub fn Index::verify(self : Index) -> Unit raise {
+pub fn Index::verify(
+  self : Index,
+  max_output_bytes~ : Int64 = 9223372036854775807L,
+) -> Unit raise {
   let mut next = 0
   let source = Source::new(self.source.size, self.source.fetch)
   let total = scan_members(
     source,
+    max_output_bytes,
     (bits, offset, window, _) => {
       if next < self.points.length() {
         let point = self.points[next]

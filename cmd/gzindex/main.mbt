@@ -184,39 +184,47 @@ fn with_source(
 ///|
 fn with_index(
   path : String,
-  use_sidecar : Bool,
-  interval : Int64,
   run : (@indexlib.Index) -> Unit raise,
 ) -> Unit raise {
   with_source(path, (size, fetch) => {
     let sidecar = path + ".mgzi"
-    let index = if use_sidecar && sidecar_exists(sidecar) {
+    let index = if sidecar_exists(sidecar) {
       @indexlib.load_index_from(read_sidecar(sidecar), size, fetch)
     } else {
-      @indexlib.build_index_from(size, fetch, interval~)
+      @indexlib.build_index_from(size, fetch)
     }
     run(index)
   })
 }
 
 ///|
-fn verify(path : String) -> Unit raise {
+fn verify(path : String, max_output_bytes : Int64) -> Unit raise {
   with_source(path, (size, fetch) => {
     let sidecar = path + ".mgzi"
     let verified = if sidecar_exists(sidecar) {
       let index = @indexlib.load_index_from(read_sidecar(sidecar), size, fetch)
-      index.verify()
+      index.verify(max_output_bytes~)
       index.uncompressed_size()
     } else {
-      @indexlib.verify_source(size, fetch)
+      @indexlib.verify_source(size, fetch, max_output_bytes~)
     }
     println("verified_bytes=\{verified}")
   })
 }
 
 ///|
-fn build(path : String, interval : Int64) -> Unit raise {
-  with_index(path, false, interval, index => {
+fn build(
+  path : String,
+  interval : Int64,
+  max_output_bytes : Int64,
+) -> Unit raise {
+  with_source(path, (size, fetch) => {
+    let index = @indexlib.build_index_from(
+      size,
+      fetch,
+      interval~,
+      max_output_bytes~,
+    )
     let sidecar = path + ".mgzi"
     guard save_sidecar(sidecar, index.to_sidecar()) else {
       fail("unable to save the sidecar")
@@ -234,7 +242,7 @@ fn read(
 ) -> Unit raise {
   let offset = parse_decimal(start, 9223372036854775807L)
   let length = parse_decimal(size, 9223372036854775807L)
-  with_index(path, true, 1048576L, index => {
+  with_index(path, index => {
     let emit = fn(fd) raise {
       ignore(
         index.read_range_to(offset, length, chunk => {
@@ -269,7 +277,7 @@ fn read(
 
 ///|
 fn info(path : String, as_json : Bool) -> Unit raise {
-  with_index(path, true, 1048576L, index => {
+  with_index(path, index => {
     if as_json {
       let stats = index.stats()
       let payload = @json.Json::object({
@@ -297,25 +305,39 @@ fn info(path : String, as_json : Bool) -> Unit raise {
 ///|
 let usage : String =
   #| Usage:
-  #|   gzindex build FILE [INTERVAL]
+  #|   gzindex build FILE [INTERVAL] [--max-output BYTES]
   #|   gzindex read FILE OFFSET LENGTH [-o OUTPUT]
   #|   gzindex info FILE [--json]
-  #|   gzindex verify FILE
+  #|   gzindex verify FILE [--max-output BYTES]
 
 ///|
 fn command() -> Unit raise {
   match @env.args()[:] {
     [_, _, "--help"] => println(usage)
-    [_, _, "build", path] => build(path, 1048576L)
+    [_, _, "build", path] => build(path, 1048576L, 9223372036854775807L)
     [_, _, "build", path, interval] =>
-      build(path, parse_decimal(interval, 9223372036854775807L))
+      build(
+        path,
+        parse_decimal(interval, 9223372036854775807L),
+        9223372036854775807L,
+      )
+    [_, _, "build", path, "--max-output", limit] =>
+      build(path, 1048576L, parse_decimal(limit, 9223372036854775807L))
+    [_, _, "build", path, interval, "--max-output", limit] =>
+      build(
+        path,
+        parse_decimal(interval, 9223372036854775807L),
+        parse_decimal(limit, 9223372036854775807L),
+      )
     [_, _, "read", path, offset, length] => read(path, offset, length, None)
     [_, _, "read", path, offset, length, "-o", output]
     | [_, _, "read", path, offset, length, "--output", output] =>
       read(path, offset, length, Some(output))
     [_, _, "info", path] => info(path, false)
     [_, _, "info", path, "--json"] => info(path, true)
-    [_, _, "verify", path] => verify(path)
+    [_, _, "verify", path] => verify(path, 9223372036854775807L)
+    [_, _, "verify", path, "--max-output", limit] =>
+      verify(path, parse_decimal(limit, 9223372036854775807L))
     _ => {
       write_error(usage)
       @env.exit(2)
@@ -332,6 +354,8 @@ fn main {
           "sidecar belongs to a different gzip file. Run build to refresh the index."
         @indexlib.IndexError::InvalidIndex =>
           "sidecar is invalid or disagrees with the gzip stream. Run build to refresh the index."
+        @indexlib.IndexError::OutputLimitExceeded(limit) =>
+          "uncompressed data exceeds the \{limit}-byte scan limit"
         _ => error.to_string()
       }
       write_error("gzindex: " + message)

@@ -6,15 +6,15 @@ import {
 }
 
 // Values
-pub fn build_index(Bytes, interval? : Int64) -> Index raise
+pub fn build_index(Bytes, interval? : Int64, max_output_bytes? : Int64) -> Index raise
 
-pub fn build_index_from(Int64, (Int64, Int32) -> Bytes raise, interval? : Int64) -> Index raise
+pub fn build_index_from(Int64, (Int64, Int32) -> Bytes raise, interval? : Int64, max_output_bytes? : Int64) -> Index raise
 
 pub fn load_index(Bytes, Bytes) -> Index raise
 
 pub fn load_index_from(Bytes, Int64, (Int64, Int32) -> Bytes raise) -> Index raise
 
-pub fn verify_source(Int64, (Int64, Int32) -> Bytes raise) -> Int64 raise
+pub fn verify_source(Int64, (Int64, Int32) -> Bytes raise, max_output_bytes? : Int64) -> Int64 raise
 
 // Errors
 #derive(@debug.Debug)
@@ -27,6 +27,8 @@ pub suberror IndexError {
   InvalidDeflate
   InvalidTrailer
   InvalidInterval
+  InvalidOutputLimit
+  OutputLimitExceeded(Int64)
   IndexTooLarge
   InvalidIndex
   SourceMismatch
@@ -46,7 +48,7 @@ pub fn Index::read_ranges(Self, ArrayView[ByteRange]) -> Array[Bytes] raise
 pub fn Index::stats(Self) -> IndexStats
 pub fn Index::to_sidecar(Self) -> Bytes raise
 pub fn Index::uncompressed_size(Self) -> Int64
-pub fn Index::verify(Self) -> Unit raise
+pub fn Index::verify(Self, max_output_bytes? : Int64) -> Unit raise
 
 #derive(Eq)
 pub struct IndexStats {

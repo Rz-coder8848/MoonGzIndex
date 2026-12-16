@@ -210,6 +210,32 @@ def check_partial_decode_cleanup(directory):
     assert not list(directory.glob(".gzindex-range-*"))
 
 
+def check_scan_limits(directory):
+    source = directory / "limited.gz"
+    first = gzip.compress(b"abcd", mtime=0)
+    second = gzip.compress(b"efghi", mtime=0)
+    original = first + gzip.compress(b"", mtime=0) + second
+    source.write_bytes(original)
+    sidecar = Path(str(source) + ".mgzi")
+    result = invoke("build", source, "--max-output", 8)
+    assert result.returncode != 0 and b"8-byte scan limit" in result.stderr
+    assert not result.stdout and not sidecar.exists()
+    run("verify", source, "--max-output", 8, success=False)
+    assert run("verify", source, "--max-output", 9) == b"verified_bytes=9\n"
+    run("build", source, 1, "--max-output", 9)
+    saved = sidecar.read_bytes()
+    run("build", source, "--max-output", 8, success=False)
+    run("verify", source, "--max-output", 8, success=False)
+    assert sidecar.read_bytes() == saved
+    assert run("verify", source, "--max-output", 9) == b"verified_bytes=9\n"
+
+    # The exact budget still requires a valid CRC trailer.
+    invalid = directory / "bad-limited.gz"
+    invalid.write_bytes(first[:-8] + bytes([first[-8] ^ 1]) + first[-7:])
+    result = invoke("verify", invalid, "--max-output", 4)
+    assert result.returncode != 0 and b"InvalidTrailer" in result.stderr
+
+
 def main():
     random_gen = random.Random(781)
     first = bytes(range(256)) * 1200
@@ -258,6 +284,7 @@ def main():
         check_output_files(Path(tmp))
         check_partial_decode_cleanup(Path(tmp))
         check_checkpoint_tradeoff(Path(tmp))
+        check_scan_limits(Path(tmp))
     print("CLI range, block alignment, sidecar reuse and invalid-input checks passed.")
 
 

@@ -308,3 +308,58 @@ test "index statistics use metadata only and include the tail to EOF" {
   assert_eq(empty_stats.max_checkpoint_span_bytes, 0L)
   assert_eq(empty_stats.sidecar_bytes, empty.to_sidecar().length())
 }
+
+///|
+test "output limits cover concatenated members and allow the exact boundary" {
+  let source = @gzip.compress(b"abc"[:]) +
+    @gzip.compress(b""[:]) +
+    @gzip.compress(b"defg"[:])
+  let index = @moon_gzindex.build_index(source, max_output_bytes=7L)
+  assert_eq(index.uncompressed_size(), 7L)
+  index.verify(max_output_bytes=7L)
+  let limited = Ok(index.verify(max_output_bytes=6L)) catch {
+    error => Err(error)
+  }
+  assert_true(limited is Err(@moon_gzindex.IndexError::OutputLimitExceeded(6L)))
+  let negative = Ok(@moon_gzindex.build_index(source, max_output_bytes=-1L)) catch {
+    error => Err(error)
+  }
+  assert_true(negative is Err(@moon_gzindex.IndexError::InvalidOutputLimit))
+  let empty = @moon_gzindex.build_index(
+    @gzip.compress(b""[:]),
+    max_output_bytes=0L,
+  )
+  assert_eq(empty.uncompressed_size(), 0L)
+  empty.verify(max_output_bytes=0L)
+}
+
+///|
+test "a small scan limit stops the positioned source before reading the full file" {
+  let mut seed = 41981U
+  let plain = Bytes::makei(800000, _ => {
+    seed = seed ^ (seed << 13)
+    seed = seed ^ (seed >> 17)
+    seed = seed ^ (seed << 5)
+    seed.to_byte()
+  })
+  let source = @gzip.compress(plain[:], fast_store=true)
+  assert_true(source.length() > 655360)
+  let mut fetched = 0
+  let fetch : (Int64, Int32) -> Bytes raise = (offset, count) => {
+    fetched += count
+    Bytes::makei(count, i => source[offset.to_int() + i])
+  }
+  let limited = Ok(
+    @moon_gzindex.verify_source(
+      source.length().to_int64(),
+      fetch,
+      max_output_bytes=16L,
+    ),
+  ) catch {
+    error => Err(error)
+  }
+  assert_true(
+    limited is Err(@moon_gzindex.IndexError::OutputLimitExceeded(16L)),
+  )
+  assert_true(fetched > 0 && fetched <= 65536)
+}
