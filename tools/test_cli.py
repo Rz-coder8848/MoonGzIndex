@@ -282,6 +282,45 @@ def check_query_scan_policy(directory):
     assert sidecar.read_bytes() == saved[:-1]
 
 
+def check_custom_sidecar(directory):
+    source_dir = directory / "source"
+    index_dir = directory / "another directory"
+    source_dir.mkdir()
+    index_dir.mkdir()
+    source = source_dir / "sample.gz"
+    plain = bytes(range(256)) * 310
+    compressed = gzip.compress(plain, compresslevel=0)
+    source.write_bytes(compressed)
+    adjacent = Path(str(source) + ".mgzi")
+    chosen = index_dir / "external.mgzi"
+    output = index_dir / "slice.bin"
+
+    run("build", source, 1, "--index", chosen, "--max-output", len(plain))
+    assert chosen.exists() and not adjacent.exists()
+    saved = chosen.read_bytes()
+    run("build", source, "--index", chosen, success=False)
+    run("build", source, "--index", source, success=False)
+    assert chosen.read_bytes() == saved and source.read_bytes() == compressed
+    assert not list(index_dir.glob(".gzindex-range-*"))
+
+    # An explicitly selected index takes precedence over the colocated path.
+    adjacent.write_bytes(b"unrelated")
+    assert run("verify", source, "--index", chosen) == f"verified_bytes={len(plain)}\n".encode()
+    stats = json.loads(run("info", source, "--json", "--index", chosen))
+    assert stats == expected_stats(compressed, saved)
+    run("read", source, 30000, 551, "--index", chosen, "-o", output)
+    assert output.read_bytes() == plain[30000:30551]
+    assert adjacent.read_bytes() == b"unrelated"
+    adjacent.write_bytes(saved)
+    assert run("read", source, 30000, 551) == plain[30000:30551]
+
+    missing = index_dir / "missing.mgzi"
+    for arguments in (("read", source, 0, 1), ("info", source), ("verify", source)):
+        run(*arguments, "--index", missing, success=False)
+    run("info", source, "--index", chosen, "--index", chosen, success=False)
+    assert not missing.exists()
+
+
 def main():
     random_gen = random.Random(781)
     first = bytes(range(256)) * 1200
@@ -332,6 +371,7 @@ def main():
         check_checkpoint_tradeoff(Path(tmp))
         check_scan_limits(Path(tmp))
         check_query_scan_policy(Path(tmp))
+        check_custom_sidecar(Path(tmp))
     print("CLI range, block alignment, sidecar reuse and invalid-input checks passed.")
 
 

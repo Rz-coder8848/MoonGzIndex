@@ -110,7 +110,7 @@ extern "js" fn write_bytes(fd : Int32, data : Bytes) -> Bool =
 
 ///|
 /// Keep the destination absent until decoding and all output writes succeed.
-extern "js" fn save_range(path : String, emit : (Int32) -> Bool) -> Bool =
+extern "js" fn save_new_file(path : String, emit : (Int32) -> Bool) -> Bool =
   #| (path, emit) => {
   #|   const fs = process.getBuiltinModule("node:fs")
   #|   const paths = process.getBuiltinModule("node:path")
@@ -182,7 +182,17 @@ fn with_source(
 }
 
 ///|
-priv struct QueryOptions {
+#derive(Eq)
+priv enum Operation {
+  Build
+  Read
+  Info
+  Verify
+}
+
+///|
+priv struct CommandOptions {
+  index_path : String?
   require_index : Bool
   scan_limit : Int64?
   output : String?
@@ -190,11 +200,12 @@ priv struct QueryOptions {
 }
 
 ///|
-fn parse_query_options(
+fn parse_options(
   args : ArrayView[String],
-  for_read : Bool,
-) -> QueryOptions raise {
+  operation : Operation,
+) -> CommandOptions raise {
   let mut pending = args
+  let mut index_path = None
   let mut require_index = false
   let mut scan_limit = None
   let mut output = None
@@ -202,60 +213,84 @@ fn parse_query_options(
   while true {
     match pending {
       [] => break
-      ["--require-index", .. rest] if !require_index => {
+      ["--require-index", .. rest] if (operation == Read || operation == Info) &&
+        !require_index => {
         require_index = true
+        pending = rest
+      }
+      ["--index", destination, .. rest] if index_path is None => {
+        index_path = Some(destination)
         pending = rest
       }
       ["--max-output", limit, .. rest] if scan_limit is None => {
         scan_limit = Some(parse_decimal(limit, 9223372036854775807L))
         pending = rest
       }
-      ["-o" | "--output", destination, .. rest] if for_read && output is None => {
+      ["-o" | "--output", destination, .. rest] if operation == Read &&
+        output is None => {
         output = Some(destination)
         pending = rest
       }
-      ["--json", .. rest] if !for_read && !as_json => {
+      ["--json", .. rest] if operation == Info && !as_json => {
         as_json = true
         pending = rest
       }
       [option, ..] => fail("invalid, duplicate or incomplete option: " + option)
     }
   }
-  { require_index, scan_limit, output, as_json, }
+  { index_path, require_index, scan_limit, output, as_json, }
+}
+
+///|
+fn find_sidecar(path : String, options : CommandOptions) -> String? raise {
+  let sidecar = options.index_path.unwrap_or(path + ".mgzi")
+  if sidecar_exists(sidecar) {
+    return Some(sidecar)
+  }
+  guard options.index_path is None && !options.require_index else {
+    fail("required sidecar is missing: " + sidecar + ". Run build first.")
+  }
+  None
 }
 
 ///|
 fn with_index(
   path : String,
-  options : QueryOptions,
+  options : CommandOptions,
   run : (@indexlib.Index) -> Unit raise,
 ) -> Unit raise {
-  let sidecar = path + ".mgzi"
-  let exists = sidecar_exists(sidecar)
-  guard exists || !options.require_index else {
-    fail("required sidecar is missing: " + sidecar + ". Run build first.")
-  }
+  let sidecar = find_sidecar(path, options)
   with_source(path, (size, fetch) => {
-    let index = if exists {
-      @indexlib.load_index_from(read_sidecar(sidecar), size, fetch)
-    } else {
-      let max_output_bytes = options.scan_limit.unwrap_or(9223372036854775807L)
-      @indexlib.build_index_from(size, fetch, max_output_bytes~)
+    let index = match sidecar {
+      Some(location) =>
+        @indexlib.load_index_from(read_sidecar(location), size, fetch)
+      None => {
+        let max_output_bytes = options.scan_limit.unwrap_or(
+          9223372036854775807L,
+        )
+        @indexlib.build_index_from(size, fetch, max_output_bytes~)
+      }
     }
     run(index)
   })
 }
 
 ///|
-fn verify(path : String, max_output_bytes : Int64) -> Unit raise {
+fn verify(path : String, options : CommandOptions) -> Unit raise {
+  let sidecar = find_sidecar(path, options)
+  let max_output_bytes = options.scan_limit.unwrap_or(9223372036854775807L)
   with_source(path, (size, fetch) => {
-    let sidecar = path + ".mgzi"
-    let verified = if sidecar_exists(sidecar) {
-      let index = @indexlib.load_index_from(read_sidecar(sidecar), size, fetch)
-      index.verify(max_output_bytes~)
-      index.uncompressed_size()
-    } else {
-      @indexlib.verify_source(size, fetch, max_output_bytes~)
+    let verified = match sidecar {
+      Some(location) => {
+        let index = @indexlib.load_index_from(
+          read_sidecar(location),
+          size,
+          fetch,
+        )
+        index.verify(max_output_bytes~)
+        index.uncompressed_size()
+      }
+      None => @indexlib.verify_source(size, fetch, max_output_bytes~)
     }
     println("verified_bytes=\{verified}")
   })
@@ -265,8 +300,14 @@ fn verify(path : String, max_output_bytes : Int64) -> Unit raise {
 fn build(
   path : String,
   interval : Int64,
-  max_output_bytes : Int64,
+  options : CommandOptions,
 ) -> Unit raise {
+  if options.index_path is Some(destination) {
+    guard !sidecar_exists(destination) else {
+      fail("index path already exists: " + destination + ". Choose a new path.")
+    }
+  }
+  let max_output_bytes = options.scan_limit.unwrap_or(9223372036854775807L)
   with_source(path, (size, fetch) => {
     let index = @indexlib.build_index_from(
       size,
@@ -274,11 +315,14 @@ fn build(
       interval~,
       max_output_bytes~,
     )
-    let sidecar = path + ".mgzi"
-    guard save_sidecar(sidecar, index.to_sidecar()) else {
-      fail("unable to save the sidecar")
+    let encoded = index.to_sidecar()
+    let destination = options.index_path.unwrap_or(path + ".mgzi")
+    let saved = match options.index_path {
+      None => save_sidecar(destination, encoded)
+      Some(_) => save_new_file(destination, fd => write_bytes(fd, encoded))
     }
-    println(sidecar)
+    guard saved else { fail("unable to save the sidecar") }
+    println(destination)
   })
 }
 
@@ -287,7 +331,7 @@ fn read(
   path : String,
   start : String,
   size : String,
-  options : QueryOptions,
+  options : CommandOptions,
 ) -> Unit raise {
   let offset = parse_decimal(start, 9223372036854775807L)
   let length = parse_decimal(size, 9223372036854775807L)
@@ -305,7 +349,7 @@ fn read(
       None => emit(1)
       Some(destination) => {
         let mut failure : Error? = None
-        let saved = save_range(destination, fd => {
+        let saved = save_new_file(destination, fd => {
           try emit(fd) catch {
             error => {
               failure = Some(error)
@@ -325,7 +369,7 @@ fn read(
 }
 
 ///|
-fn info(path : String, options : QueryOptions) -> Unit raise {
+fn info(path : String, options : CommandOptions) -> Unit raise {
   with_index(path, options, index => {
     if options.as_json {
       let stats = index.stats()
@@ -354,37 +398,27 @@ fn info(path : String, options : QueryOptions) -> Unit raise {
 ///|
 let usage : String =
   #| Usage:
-  #|   gzindex build FILE [INTERVAL] [--max-output BYTES]
-  #|   gzindex read FILE OFFSET LENGTH [-o OUTPUT] [--require-index] [--max-output BYTES]
-  #|   gzindex info FILE [--json] [--require-index] [--max-output BYTES]
-  #|   gzindex verify FILE [--max-output BYTES]
+  #|   gzindex build FILE [INTERVAL] [--max-output BYTES] [--index PATH]
+  #|   gzindex read FILE OFFSET LENGTH [-o OUTPUT] [--require-index] [--max-output BYTES] [--index PATH]
+  #|   gzindex info FILE [--json] [--require-index] [--max-output BYTES] [--index PATH]
+  #|   gzindex verify FILE [--max-output BYTES] [--index PATH]
 
 ///|
 fn command() -> Unit raise {
   match @env.args()[:] {
     [_, _, "--help"] => println(usage)
-    [_, _, "build", path] => build(path, 1048576L, 9223372036854775807L)
-    [_, _, "build", path, interval] =>
+    [_, _, "build", path, interval, .. args] if !interval.has_prefix("-") =>
       build(
         path,
         parse_decimal(interval, 9223372036854775807L),
-        9223372036854775807L,
+        parse_options(args, Build),
       )
-    [_, _, "build", path, "--max-output", limit] =>
-      build(path, 1048576L, parse_decimal(limit, 9223372036854775807L))
-    [_, _, "build", path, interval, "--max-output", limit] =>
-      build(
-        path,
-        parse_decimal(interval, 9223372036854775807L),
-        parse_decimal(limit, 9223372036854775807L),
-      )
+    [_, _, "build", path, .. args] =>
+      build(path, 1048576L, parse_options(args, Build))
     [_, _, "read", path, offset, length, .. args] =>
-      read(path, offset, length, parse_query_options(args, true))
-    [_, _, "info", path, .. args] =>
-      info(path, parse_query_options(args, false))
-    [_, _, "verify", path] => verify(path, 9223372036854775807L)
-    [_, _, "verify", path, "--max-output", limit] =>
-      verify(path, parse_decimal(limit, 9223372036854775807L))
+      read(path, offset, length, parse_options(args, Read))
+    [_, _, "info", path, .. args] => info(path, parse_options(args, Info))
+    [_, _, "verify", path, .. args] => verify(path, parse_options(args, Verify))
     _ => {
       write_error(usage)
       @env.exit(2)
@@ -398,9 +432,9 @@ fn main {
     error => {
       let message = match error {
         @indexlib.IndexError::SourceMismatch =>
-          "sidecar belongs to a different gzip file. Run build to refresh the index."
+          "sidecar belongs to a different gzip file. Rebuild the index, using a new path with --index."
         @indexlib.IndexError::InvalidIndex =>
-          "sidecar is invalid or disagrees with the gzip stream. Run build to refresh the index."
+          "sidecar is invalid or disagrees with the gzip stream. Rebuild the index, using a new path with --index."
         @indexlib.IndexError::OutputLimitExceeded(limit) =>
           "uncompressed data exceeds the \{limit}-byte scan limit"
         _ => error.to_string()
