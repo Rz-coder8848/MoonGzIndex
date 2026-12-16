@@ -29,3 +29,7 @@ jobs:
           python tools/test_cli.py
       - if: runner.os == 'Linux'
         run: moon test --target native
+      - if: runner.os == 'Linux'
+        env:
+          MOONGZINDEX_LARGE_TEST: '1'
+        run: moon test --target native --release -f 'native acceptance beyond 4 GiB'

@@ -8,11 +8,15 @@ import {
 
 import {
   "moonbitlang/core/compress/gzip",
+  "moonbitlang/core/env",
+  "moonbitlang/core/buffer",
 } for "test"
 
 options(
   "allow-experimental-packages": [
     "moonbitlang/core/compress/flate",
     "moonbitlang/core/compress/gzip",
+    "moonbitlang/core/env",
+    "moonbitlang/core/buffer",
   ],
 )
