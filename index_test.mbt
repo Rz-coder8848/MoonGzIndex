@@ -50,3 +50,67 @@ test "corrupt trailer and truncated member are rejected during indexing" {
     )
   }
 }
+
+///|
+test "persistent late checkpoint avoids reading the source prefix" {
+  let mut seed = 71231U
+  let plain = Bytes::makei(900000, _ => {
+    seed = seed ^ (seed << 13)
+    seed = seed ^ (seed >> 17)
+    seed = seed ^ (seed << 5)
+    seed.to_byte()
+  })
+  let source = @gzip.compress(plain[:], fast_store=true)
+  let index = @moon_gzindex.build_index(source, interval=65536L)
+  assert_true(index.checkpoint_count() > 4)
+  let sidecar = index.to_sidecar()
+  let requests : Array[(Int64, Int32)] = []
+  let reopened = @moon_gzindex.load_index_from(
+    sidecar,
+    source.length().to_int64(),
+    fn(offset, length) {
+      requests.push((offset, length))
+      Bytes::makei(length, i => source[offset.to_int() + i])
+    },
+  )
+  requests.clear()
+  assert_true(
+    plain[820000:820500].equal_to_bytes(reopened.read_range(820000L, 500)),
+  )
+  assert_true(requests.length() > 0)
+  for request in requests {
+    assert_true(request.0 > 700000L)
+  }
+}
+
+///|
+test "sidecar rejects damage and changed source" {
+  let source = @gzip.compress(b"first member"[:])
+  let sidecar = @moon_gzindex.build_index(source).to_sidecar()
+  assert_eq(
+    @moon_gzindex.load_index(sidecar, source).read_range(6L, 6),
+    b"member",
+  )
+  let damaged = Bytes::makei(sidecar.length(), i => {
+    if i == 8 {
+      (sidecar[i].to_int() ^ 1).to_byte()
+    } else {
+      sidecar[i]
+    }
+  })
+  let changed = Bytes::makei(source.length(), i => {
+    if i == 4 {
+      (source[i].to_int() ^ 1).to_byte()
+    } else {
+      source[i]
+    }
+  })
+  assert_true(
+    (Ok(@moon_gzindex.load_index(damaged, source)) catch { e => Err(e) })
+    is Err(_),
+  )
+  assert_true(
+    (Ok(@moon_gzindex.load_index(sidecar, changed)) catch { e => Err(e) })
+    is Err(_),
+  )
+}

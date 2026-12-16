@@ -6,7 +6,13 @@ import {
 }
 
 // Values
-pub fn build_index(Bytes) -> Index raise
+pub fn build_index(Bytes, interval? : Int64) -> Index raise
+
+pub fn build_index_from(Int64, (Int64, Int32) -> Bytes raise, interval? : Int64) -> Index raise
+
+pub fn load_index(Bytes, Bytes) -> Index raise
+
+pub fn load_index_from(Bytes, Int64, (Int64, Int32) -> Bytes raise) -> Index raise
 
 // Errors
 #derive(@debug.Debug)
@@ -15,11 +21,20 @@ pub suberror IndexError {
   OffsetPastEnd(Int64, Int64)
   Truncated
   SizeOverflow
+  InvalidHeader
+  InvalidDeflate
+  InvalidTrailer
+  InvalidInterval
+  IndexTooLarge
+  InvalidIndex
+  SourceMismatch
 }
 
 // Types and methods
 type Index
+pub fn Index::checkpoint_count(Self) -> Int32
 pub fn Index::read_range(Self, Int64, Int32) -> Bytes raise
+pub fn Index::to_sidecar(Self) -> Bytes raise
 pub fn Index::uncompressed_size(Self) -> Int64
 
 // Type aliases
