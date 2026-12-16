@@ -1,21 +1,102 @@
 ///|
-extern "js" fn read_file(path : String) -> Bytes =
+extern "js" fn open_source(path : String) -> Int32 =
   #| (path) => {
+  #|   const fs = process.getBuiltinModule("node:fs")
   #|   try {
-  #|     return process.getBuiltinModule("node:fs").readFileSync(path)
+  #|     const fd = fs.openSync(path, "r")
+  #|     if (fs.fstatSync(fd).isFile()) return fd
+  #|     fs.closeSync(fd)
+  #|     console.error("gzindex: expected a regular file")
+  #|   } catch (error) { console.error("gzindex: " + error.message) }
+  #|   process.exit(1)
+  #| }
+
+///|
+extern "js" fn source_size(fd : Int32) -> Int64 =
+  #| fd => process.getBuiltinModule("node:fs").fstatSync(fd, { bigint: true }).size
+
+///|
+extern "js" fn close_source(fd : Int32) -> Unit =
+  #| fd => process.getBuiltinModule("node:fs").closeSync(fd)
+
+///|
+extern "js" fn read_at(fd : Int32, position : Int64, length : Int32) -> Bytes =
+  #| (fd, position, length) => {
+  #|   const fs = process.getBuiltinModule("node:fs")
+  #|   const out = Buffer.alloc(length)
+  #|   let got = 0
+  #|   try {
+  #|     while (got < length) {
+  #|       const n = fs.readSync(fd, out, got, length - got, position + BigInt(got))
+  #|       if (!n) break
+  #|       got += n
+  #|     }
+  #|     return out.subarray(0, got)
   #|   } catch (error) {
-  #|     console.error(error.message)
+  #|     console.error("gzindex: " + error.message)
   #|     process.exit(1)
   #|   }
   #| }
 
 ///|
+extern "js" fn sidecar_exists(path : String) -> Bool =
+  #| path => process.getBuiltinModule("node:fs").existsSync(path)
+
+///|
+extern "js" fn read_sidecar(path : String) -> Bytes =
+  #| (path) => {
+  #|   const fs = process.getBuiltinModule("node:fs")
+  #|   let fd
+  #|   try {
+  #|     fd = fs.openSync(path, "r")
+  #|     const stat = fs.fstatSync(fd)
+  #|     if (!stat.isFile() || stat.size > 64 * 1024 * 1024) {
+  #|       throw new Error("invalid sidecar file or size")
+  #|     }
+  #|     const out = Buffer.alloc(stat.size)
+  #|     let got = 0
+  #|     while (got < out.length) {
+  #|       const n = fs.readSync(fd, out, got, out.length - got, got)
+  #|       if (!n) throw new Error("sidecar changed during read")
+  #|       got += n
+  #|     }
+  #|     return out
+  #|   } catch (error) {
+  #|     console.error("gzindex: " + error.message)
+  #|     process.exitCode = 1
+  #|     return Buffer.alloc(0)
+  #|   } finally {
+  #|     if (fd !== undefined) fs.closeSync(fd)
+  #|   }
+  #| }
+
+///|
+extern "js" fn save_sidecar(path : String, data : Bytes) -> Bool =
+  #| (path, data) => {
+  #|   const fs = process.getBuiltinModule("node:fs")
+  #|   const p = process.getBuiltinModule("node:path")
+  #|   let directory
+  #|   try {
+  #|     directory = fs.mkdtempSync(p.join(p.dirname(path), ".gzindex-"))
+  #|     const temporary = p.join(directory, "index")
+  #|     fs.writeFileSync(temporary, data, { flag: "wx", flush: true })
+  #|     fs.renameSync(temporary, path)
+  #|     return true
+  #|   } catch (error) {
+  #|     console.error("gzindex: " + error.message)
+  #|     return false
+  #|   } finally {
+  #|     if (directory !== undefined) fs.rmSync(directory, { recursive: true, force: true })
+  #|   }
+  #| }
+
+///|
 extern "js" fn write_output(data : Bytes) -> Unit =
-  #| (data) => { process.stdout.write(data) }
+  #| data => { process.stdout.write(data) }
 
 ///|
 extern "js" fn write_error(message : String) -> Unit =
-  #| (message) => { console.error(message) }
+  #| message => { console.error(message) }
 
 ///|
 fn parse_decimal(text : String, limit : Int64) -> Int64 raise {
@@ -32,25 +113,86 @@ fn parse_decimal(text : String, limit : Int64) -> Int64 raise {
 }
 
 ///|
-fn main {
-  let usage = "Usage: gzindex read FILE OFFSET LENGTH"
+fn with_index(
+  path : String,
+  use_sidecar : Bool,
+  interval : Int64,
+  run : (@indexlib.Index) -> Unit raise,
+) -> Unit raise {
+  let fd = open_source(path)
+  defer close_source(fd)
+  let size = source_size(fd)
+  let fetch = fn(offset, length) raise {
+    let bytes = read_at(fd, offset, length)
+    guard bytes.length() == length else {
+      fail("gzip file changed during read")
+    }
+    bytes
+  }
+  let sidecar = path + ".mgzi"
+  let index = if use_sidecar && sidecar_exists(sidecar) {
+    @indexlib.load_index_from(read_sidecar(sidecar), size, fetch)
+  } else {
+    @indexlib.build_index_from(size, fetch, interval~)
+  }
+  run(index)
+}
+
+///|
+fn build(path : String, interval : Int64) -> Unit raise {
+  with_index(path, false, interval, index => {
+    let sidecar = path + ".mgzi"
+    guard save_sidecar(sidecar, index.to_sidecar()) else {
+      fail("unable to save the sidecar")
+    }
+    println(sidecar)
+  })
+}
+
+///|
+let usage : String =
+  #| Usage:
+  #|   gzindex build FILE [INTERVAL]
+  #|   gzindex read FILE OFFSET LENGTH
+  #|   gzindex info FILE
+  #|   gzindex verify FILE
+
+///|
+fn command() -> Unit raise {
   match @env.args()[:] {
     [_, _, "--help"] => println(usage)
-    [_, _, "read", path, offset, length] =>
-      try {
-        let offset = parse_decimal(offset, 9223372036854775807L)
-        let length = parse_decimal(length, 2147483647L).to_int()
-        let index = @indexlib.build_index(read_file(path))
+    [_, _, "build", path] => build(path, 1048576L)
+    [_, _, "build", path, interval] =>
+      build(path, parse_decimal(interval, 9223372036854775807L))
+    [_, _, "read", path, offset, length] => {
+      let offset = parse_decimal(offset, 9223372036854775807L)
+      let length = parse_decimal(length, 2147483647L).to_int()
+      with_index(path, true, 1048576L, index => {
         write_output(index.read_range(offset, length))
-      } catch {
-        error => {
-          write_error("gzindex: " + error.to_string())
-          @env.exit(1)
-        }
-      }
+      })
+    }
+    [_, _, "info", path] =>
+      with_index(path, true, 1048576L, index => {
+        println("uncompressed_bytes=\{index.uncompressed_size()}")
+        println("checkpoints=\{index.checkpoint_count()}")
+      })
+    [_, _, "verify", path] =>
+      with_index(path, false, 9223372036854775807L, index => {
+        println("verified_bytes=\{index.uncompressed_size()}")
+      })
     _ => {
       write_error(usage)
       @env.exit(2)
+    }
+  }
+}
+
+///|
+fn main {
+  command() catch {
+    error => {
+      write_error("gzindex: " + error.to_string())
+      @env.exit(1)
     }
   }
 }

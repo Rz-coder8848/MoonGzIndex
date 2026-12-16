@@ -1,42 +1,98 @@
-"""Compare the public CLI against Python gzip on files with known contents."""
+"""Compare independent gzip streams and exact CLI bytes across processes."""
 
 import gzip
 from pathlib import Path
+import random
+import struct
 import subprocess
 import tempfile
+import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def read(path, offset, length):
-    return subprocess.run(
-        ["moon", "run", "--target", "js", "cmd/gzindex", "--",
-         "read", str(path), str(offset), str(length)],
-        cwd=ROOT,
-        capture_output=True,
-        check=False,
+def run(*args, success=True):
+    result = subprocess.run(
+        ["moon", "run", "--target", "js", "cmd/gzindex", "--", *map(str, args)],
+        cwd=ROOT, capture_output=True, check=False,
     )
+    if success:
+        assert result.returncode == 0, result.stderr
+    else:
+        assert result.returncode != 0 and not result.stdout and result.stderr
+    return result.stdout
+
+
+def mixed_blocks():
+    # First fixed block ends at bit 18 after emitting A. The second fixed block
+    # copies A three times. The following stored header ends at bit 43, so
+    # restart at bit 18 must preserve the original byte-alignment phase.
+    bits = "010011100010000000" + "0100000001000000000000" + "100"
+    raw = bytes(
+        sum(int(bit) << index for index, bit in enumerate(bits[i : i + 8]))
+        for i in range(0, len(bits), 8)
+    )
+    plain = b"AAAAXYZ"
+    raw += struct.pack("<HH", 3, 65532) + b"XYZ"
+    member = bytes.fromhex("1f8b08000000000000ff") + raw
+    member += struct.pack("<II", zlib.crc32(plain), len(plain))
+    assert gzip.decompress(member) == plain
+    return member
+
+
+def check_ranges(path, compressed, offsets, interval):
+    path.write_bytes(compressed)
+    expected = gzip.decompress(compressed)
+    run("build", path, interval)
+    sidecar = Path(str(path) + ".mgzi")
+    assert sidecar.read_bytes().startswith(b"MGZI\x01")
+    info = run("info", path)
+    assert f"uncompressed_bytes={len(expected)}".encode() in info
+    assert int(info.split(b"checkpoints=")[1]) > 1
+    assert run("verify", path) == f"verified_bytes={len(expected)}\n".encode()
+    for offset, length in offsets:
+        assert run("read", path, offset, length) == expected[offset : offset + length]
+    run("read", path, len(expected) + 1, 1, success=False)
+    return sidecar
 
 
 def main():
+    random_gen = random.Random(781)
     first = bytes(range(256)) * 1200
     second = b"\x00\xffsecond member\n"
-    compressed = gzip.compress(first) + gzip.compress(b"") + gzip.compress(second)
-    expected = gzip.decompress(compressed)
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "sample with spaces.gz"
-        path.write_bytes(compressed)
-        for offset, length in [(65535, 15), (len(first) - 2, 10),
-                               (len(first), 100), (len(expected), 1)]:
-            result = read(path, offset, length)
-            assert result.returncode == 0, result.stderr
-            assert result.stdout == expected[offset : offset + length]
-        result = read(path, len(expected) + 1, 1)
-        assert result.returncode != 0 and not result.stdout and result.stderr
+        compressed = gzip.compress(first) + gzip.compress(b"") + gzip.compress(second)
+        sidecar = check_ranges(
+            path, compressed,
+            [(65535, 15), (len(first) - 2, 10), (len(first), 100),
+             (len(first) + len(second), 1)],
+            1024,
+        )
+        saved = sidecar.read_bytes()
         path.write_bytes(compressed[:-1])
-        result = read(path, 0, 1)
-        assert result.returncode != 0 and not result.stdout and result.stderr
-    print("CLI matches Python gzip in four range cases and rejects two invalid requests.")
+        run("read", path, 0, 1, success=False)
+        run("build", path, success=False)
+        assert sidecar.read_bytes() == saved
+        path.write_bytes(compressed)
+        sidecar.write_bytes(saved[:-1])
+        run("read", path, 0, 1, success=False)
+
+        path = Path(tmp) / "mixed.gz"
+        check_ranges(path, mixed_blocks(), [(1, 6), (4, 3), (0, 7)], 1)
+
+        path = Path(tmp) / "dynamic.gz"
+        chunks = [
+            (b"alpha beta gamma delta " * 3000) + bytes(random_gen.randrange(256) for _ in range(9000))
+            for _ in range(6)
+        ]
+        encoder = zlib.compressobj(level=6, wbits=31)
+        data = b"".join(encoder.compress(chunk) + encoder.flush(zlib.Z_BLOCK) for chunk in chunks)
+        data += encoder.flush()
+        total = sum(map(len, chunks))
+        ranges = [(random_gen.randrange(total), random_gen.randrange(1, 2049)) for _ in range(8)]
+        check_ranges(path, data, ranges, 16384)
+    print("CLI range, block alignment, sidecar reuse and invalid-input checks passed.")
 
 
 if __name__ == "__main__":

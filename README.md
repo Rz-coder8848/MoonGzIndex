@@ -1,36 +1,52 @@
 # MoonGzIndex
 
-MoonBit library and CLI project for byte-range reads from existing gzip files using a reusable index.
+MoonGzIndex reads byte ranges from existing gzip files. Build a reusable index once, then resume DEFLATE at the preceding checkpoint, even inside a single gzip member.
 
-## Try the submission version
+## CLI
 
-With Node.js 24 and the MoonBit toolchain, run the following from this repository. Offset and length are measured in uncompressed bytes. The command writes binary data to stdout and errors to stderr.
+Use MoonBit and Node.js 24. From the repository root, run these commands with a local gzip file named sample.gz.
 
-```sh
-moon run --target js cmd/gzindex -- read sample.gz 1024 64
-python tools/test_cli.py  # generates its own fixtures
-```
+~~~sh
+moon run --target js cmd/gzindex -- build sample.gz
+moon run --target js cmd/gzindex -- info sample.gz
+moon run --target js cmd/gzindex -- read sample.gz 1024 64 > slice.bin
+moon run --target js cmd/gzindex -- verify sample.gz
+~~~
 
-From MoonBit, import `Rz-coder8848/moon_gzindex`. Call `build_index(compressed_bytes)` once, then call `index.read_range(offset, length)` repeatedly. A read that reaches past EOF returns the remaining bytes. An offset beyond EOF is an error.
+Build creates sample.gz.mgzi. Pass a positive interval after the path to change the default target spacing of 1 MiB. Actual gaps depend on DEFLATE block boundaries. Read reuses the sidecar if present and otherwise builds an index in memory. A stale or corrupt sidecar is an error. Rebuild it with build. Read sends bytes to stdout and diagnostics to stderr. Verify validates CRC32 and ISIZE across all members.
 
-The initial version validates and indexes gzip member starts in memory. Repeated library reads jump directly to the selected member and can cross into following members. For a single-member gzip file, a read still decodes from the start of that member and discards bytes before the requested offset. The CLI reads the compressed file into memory and builds the index for each invocation. Fine-grained DEFLATE checkpoints, file-backed I/O and persistent sidecar indexes remain planned release work.
+Use known byte offsets to extract archived log entries, sample a compressed dataset repeatedly, or preview part of a binary archive.
 
-## DEFLATE checkpoint experiment
+## MoonBit library
 
-The repository demonstrates DEFLATE restart at a byte-aligned boundary and at bit 18 of a fixed-Huffman fixture. The latter block uses a back-reference to a byte emitted by the previous block. The tests check both correct recovery with history and failure without it. Python zlib independently verifies the fixture.
+~~~sh
+moon add Rz-coder8848/moon_gzindex
+~~~
 
-```sh
+Import the module as @gzindex.
+
+~~~moonbit
+fn extract(compressed : Bytes) -> Bytes raise {
+  let index = @gzindex.build_index(compressed)
+  let reopened = @gzindex.load_index(index.to_sidecar(), compressed)
+  reopened.read_range(1024L, 64)
+}
+~~~
+
+For files, build_index_from and load_index_from accept the compressed size and a positioned-read callback. Keep the source open and immutable. The callback must return the requested number of bytes. Offsets are signed 64-bit values. A call returns up to the specified nonnegative 32-bit length. Reads reaching EOF return the remaining bytes, and a start past EOF is an error.
+
+The CLI reads through a 64 KiB input cache. Memory also scales with the index and requested output. The sidecar is capped at 64 MiB. Increase checkpoint spacing if a file reaches that limit. The indexed formats are standard gzip and concatenated gzip members. Use trusted sidecars and rebuild the index after source changes.
+
+## Tests
+
+~~~sh
 moon check --target wasm-gc --deny-warn
-moon build --target wasm-gc
 moon test --target wasm-gc
-python tools/generate_fixture.py
-git diff --exit-code -- fixture_wbtest.mbt
-```
+python tools/test_cli.py
+~~~
 
-The experimental code lives in white-box tests. The bit-repacking experiment applies to the known fixed-Huffman fixture. Arbitrary restart must preserve the original bit phase because stored blocks align against the original stream.
+The CLI checks compare byte ranges with independent Python gzip streams, exercise mixed block types and member boundaries, reopen sidecars in separate processes, and validate error paths. The library tests also verify that a late read uses file offsets close to the requested range.
 
-Target uses include slicing historical log archives, repeated reads from compressed data sets with known record offsets, and previewing binary archives at selected offsets. Each starts from an existing local gzip file.
+[Design and references](docs/design.md) · [Sidecar format](docs/index-format.md) · [Verification](docs/verification.md)
 
-See [design](docs/design.md) for the scope and [verification plan](docs/verification.md) for the planned acceptance cases.
-
-Licensed under Apache-2.0. See the design notes for format standards and reference projects.
+Apache-2.0.

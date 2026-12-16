@@ -2,7 +2,7 @@
 
 ## Delivery scope
 
-The intended delivery is a MoonBit API and native CLI for local, seekable RFC 1952 gzip files. Build scans once and verifies the member trailers. The sidecar stores a versioned index. Read locates a predecessor checkpoint, resumes DEFLATE and emits the requested uncompressed byte range. Info reports the index and verify performs an explicit full source check. The release scope includes concatenated members, signed 64-bit nonnegative offsets and bounded streaming I/O.
+The project provides a MoonBit API and Node.js CLI for local, seekable RFC 1952 gzip files. Build scans once and verifies the member trailers. The sidecar stores a versioned index. Read locates a predecessor checkpoint, resumes DEFLATE and emits the requested uncompressed byte range. Info reports the index and verify performs an explicit full source check. The release scope includes concatenated members, signed 64-bit nonnegative offsets and bounded streaming I/O.
 
 Out of scope are compression, remote transports, archive extraction, line or timestamp search, damaged-input repair, parallel decoding and third-party sidecar format compatibility.
 
@@ -10,9 +10,9 @@ Out of scope are compression, remote transports, archive extraction, line or tim
 
 A restart point records member identity, absolute compressed byte and bit position, absolute uncompressed offset and up to 32 KiB of history from that member. At a block boundary the next block supplies its own Huffman coding information. The reader must preserve alignment relative to the original byte stream, especially when it encounters a stored block. Member transitions reset the history and advance the cumulative uncompressed position.
 
-The target spacing guides checkpoint selection. A long block may leave a large gap. The design needs both an inflater that can report block boundaries during scanning and a bit reader that accepts the original position during restart. The stock flate API experiments verify dictionary-based recovery. The prototype cannot enumerate boundaries and repacking the fixture does not solve general alignment. Full implementation will need an adapter exposing those capabilities or a dedicated MoonBit decoder.
+The target spacing guides checkpoint selection. A long block may leave a large gap. The MoonBit decoder records boundaries during the scan and restarts with the original compressed byte and bit positions. A 32 KiB circular window supplies back-references. The earlier stock inflater experiment remains in the test suite as a reference.
 
-Build validates CRC32 and ISIZE for each member. A partial read verifies only the structures and bytes it processes. Full verification scans the source. Index loading will validate version, bounds, ordering and checksum before trusting offsets. Source identity checks will distinguish fast mismatch detection from full-source verification. The builder must preserve a previous valid index on failure.
+Build validates CRC32 and ISIZE for each member. A partial read verifies only the structures and bytes it processes. Full verification scans the source. Index loading validates version, bounds, ordering and checksum before trusting offsets. The sampled fingerprint detects common source mismatches. Explicit verification scans every member. The CLI replaces an existing sidecar only after a successful scan and sidecar write.
 
 ## References
 
