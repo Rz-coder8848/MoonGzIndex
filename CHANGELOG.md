@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.2
+
+- Added an in-process matrix of 10,000 range comparisons on saved indexes for independent gzip fixtures. It covers stored, fixed Huffman, dynamic Huffman, and concatenated streams in the regular test suite.
+
 ## 0.9.1
 
 - Repeated packaging with identical inputs produces identical ZIP bytes. CI checks this and smoke-tests the extracted bundle on Windows and Linux.

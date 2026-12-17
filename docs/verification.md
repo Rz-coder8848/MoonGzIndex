@@ -21,6 +21,16 @@ Run the check, build and test commands in the README. CI covers Linux and Window
 | File export | Verify exact bytes, preserve existing destinations, and clean up after a failure following partial decoding |
 | CLI behavior | Keep binary bytes on stdout and preserve the previous sidecar after a failed build |
 
+## In-process range matrix
+
+~~~sh
+moon test --target wasm-gc -f '10000 saved-index ranges match independent gzip fixtures'
+~~~
+
+The matrix exercises 2,500 reads on each of four committed gzip fixtures. The fixtures begin with stored, fixed Huffman, or dynamic Huffman blocks, or concatenate three members including an empty one. The test builds and serializes each index, reloads it, and compares every requested slice against known original bytes. It covers checkpoint resumes, EOF clamping, and reads that cross member boundaries. A failure identifies the fixture, query number, byte offset and length.
+
+The fixture generator uses Python zlib, then independently verifies the original bytes with Python gzip. Run python tools/generate_range_matrix.py to generate the MoonBit test literals. The compressed byte layout may differ when using a different zlib version, so CI tests the committed fixtures.
+
 ## Independent gzip corpus
 
 Run the default seeded corpus or supply a new seed.
