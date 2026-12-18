@@ -2,8 +2,14 @@ import {
   "Rz-coder8848/moon_gzindex" @indexlib,
   "moonbitlang/core/env",
   "moonbitlang/core/json",
+  "moonbitlang/core/encoding/utf8",
 }
 
 pkgtype(kind: "executable")
 
-supported_targets = "js"
+supported_targets = "js+native"
+
+options(
+  targets: { "io_js.mbt": [ "js" ], "io_native.mbt": [ "native" ] },
+  "native-stub": [ "io.c" ],
+)

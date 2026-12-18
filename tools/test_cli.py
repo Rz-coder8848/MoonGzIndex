@@ -1,5 +1,6 @@
 """Compare independent gzip streams and exact CLI bytes across processes."""
 
+import argparse
 import gzip
 import json
 from pathlib import Path
@@ -12,9 +13,12 @@ import zlib
 ROOT = Path(__file__).resolve().parents[1]
 
 
+CLI = ['moon', 'run', '--target', 'js', 'cmd/gzindex', '--']
+
+
 def invoke(*args):
     return subprocess.run(
-        ["moon", "run", "--target", "js", "cmd/gzindex", "--", *map(str, args)],
+        [*CLI, *map(str, args)],
         cwd=ROOT, capture_output=True, check=False,
     )
 
@@ -211,6 +215,7 @@ def check_output_files(directory):
     run("read", source, len(plain) + 1, 1, "-o", absent, success=False)
     assert not absent.exists()
     assert not list(directory.glob(".gzindex-range-*"))
+    assert not list(directory.glob("*.gzindex-*.tmp"))
 
 
 def check_partial_decode_cleanup(directory):
@@ -241,6 +246,7 @@ def check_partial_decode_cleanup(directory):
     run("read", source, len(plain), len(plain), "-o", destination, success=False)
     assert not destination.exists()
     assert not list(directory.glob(".gzindex-range-*"))
+    assert not list(directory.glob("*.gzindex-*.tmp"))
 
 
 def check_scan_limits(directory):
@@ -355,11 +361,16 @@ def check_custom_sidecar(directory):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--native', type=Path)
+    args = parser.parse_args()
+    if args.native:
+        CLI[:] = [str(args.native.resolve())]
     random_gen = random.Random(781)
     first = bytes(range(256)) * 1200
     second = b"\x00\xffsecond member\n"
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "sample with spaces.gz"
+        path = Path(tmp) / "sample with spaces Êý¾Ý.gz"
         compressed = gzip.compress(first) + gzip.compress(b"") + gzip.compress(second)
         sidecar = check_ranges(
             path, compressed,

@@ -62,6 +62,20 @@ jobs:
           if-no-files-found: error
       - if: runner.os == 'Linux'
         run: moon test --target native
+      - name: Build and test Linux native CLI
+        if: runner.os == 'Linux'
+        run: |
+          moon build --target native --release
+          python tools/test_cli.py --native _build/native/release/build/cmd/gzindex/gzindex.exe
+      - name: Build and test Windows native CLI
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS_DIR=%%i"
+          if not defined VS_DIR exit /b 1
+          call "%VS_DIR%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 || exit /b 1
+          moon build --target native --release || exit /b 1
+          python tools/test_cli.py --native _build/native/release/build/cmd/gzindex/gzindex.exe
       - if: runner.os == 'Linux'
         env:
           MOONGZINDEX_LARGE_TEST: '1'
