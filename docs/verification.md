@@ -79,6 +79,23 @@ The span is a distance in the uncompressed stream. It can exceed the target inte
 
 ## CLI benchmark
 
+### Compare with indexed_gzip
+
+Build the native CLI with `moon build --target native --release`. Install `indexed_gzip==1.10.3` into a Python environment and pass the executable path printed by Moon to `python tools/benchmark_indexed_gzip.py PATH`. Linux CI runs this comparison and prints the timings.
+
+Both tools use the same stored and dynamic gzip inputs, a 1 MiB checkpoint spacing target, and the same seeded sequence of 12 queries per trial. Each query reads 2 KiB and is checked against the original bytes. The script alternates tool order, records each index size, and reports median build and read times. A timed read starts a fresh process and loads its saved index. Python startup and import time are included, so these numbers characterize command-line use. CI checks byte equality without imposing a timing threshold.
+
+On the Linux x64 runner with Python 3.12.16, five builds and 60 queries per tool and fixture produced the following medians. Index sizes reflect each format and its checkpoint placement. [CI benchmark log](https://github.com/Rz-coder8848/MoonGzIndex/actions/runs/50277688213/job/155075670382).
+
+| Fixture | Tool | Index bytes | Build median (ms) | One-shot read median (ms) |
+| --- | --- | ---: | ---: | ---: |
+| Stored | MoonGzIndex | 229,604 | 41.91 | 4.78 |
+| Stored | indexed_gzip 1.10.3 | 262,341 | 47.91 | 46.66 |
+| Dynamic | MoonGzIndex | 229,604 | 93.28 | 4.14 |
+| Dynamic | indexed_gzip 1.10.3 | 262,341 | 67.04 | 56.09 |
+
+### Compare with an earlier MoonGzIndex version
+
 Run with Python 3.12, Node.js 24 and MoonBit.
 
 ~~~sh

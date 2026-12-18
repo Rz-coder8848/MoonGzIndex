@@ -8,6 +8,10 @@ MoonGzIndex 为现有 gzip 文件建立可复用的 DEFLATE 检查点索引。�
 
 ## 直接运行
 
+发布页提供 Windows x64 与 Linux x64 原生 ZIP。解压后，在 Windows 上运行 `./gzindex.exe --help`，在 Linux 上运行 `./gzindex --help`。将下文的 `node gzindex.js` 换成对应的原生可执行文件，即可使用相同的命令和 MGZI 索引。
+
+原生 ZIP 内的演示可用 `python demo.py --native ./gzindex` 运行，Windows 将文件名改为 `./gzindex.exe`。
+
 从发布页下载并解压 CLI ZIP，使用 Node.js 24 运行。以下命令以本地已有的 sample.gz 为例。
 
 ~~~sh
@@ -51,6 +55,6 @@ moon add Rz-coder8848/moon_gzindex
 
 ## 工程边界与复现证据
 
-版本当前提供基于 Node.js 24 的 CLI。核心库在 Wasm GC、JS 和 Linux Native 路径经过验证。检查点只能落在 DEFLATE 块边界，实际间隔可能超过目标间隔。加载索引使用采样指纹检查常见误配。修改源文件后应重建索引，完整校验会扫描原文件。
+CLI 提供 Windows x64、Linux x64 原生程序和 Node.js 24 版本。检查点只能落在 DEFLATE 块边界，实际间隔可能超过目标间隔。加载索引使用采样指纹检查常见误配。修改源文件后应重建索引，完整校验会扫描原文件。
 
 [设计与技术参考](docs/design.md) · [MGZI 索引格式](docs/index-format.md) · [万级区间测试和性能复现](docs/verification.md)

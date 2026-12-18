@@ -69,6 +69,12 @@ Use info FILE --json to inspect compressed and uncompressed size, checkpoint cou
 
 The JSON fields compressed_bytes, uncompressed_bytes and max_checkpoint_span_bytes are decimal strings to preserve 64-bit precision. checkpoints, history_bytes and sidecar_bytes are JSON integers. info FILE continues to print the two original text fields. Library callers can use Index::stats() to obtain the metrics without accessing the gzip source.
 
+## Native CLI
+
+Download the Windows x64 or Linux x64 native ZIP and extract it locally. Run `gzindex.exe --help` on Windows or `./gzindex --help` on Linux. The native executable runs without Node.js and accepts the same commands and sidecar files. Python is optional for the bundled demo. See the [release page](https://github.com/Rz-coder8848/MoonGzIndex/releases/latest).
+
+Build with `moon build --target native --release`. Use MSVC in an x64 developer shell on Windows, or the system C toolchain on Linux. Moon prints the executable path. Try the bundled examples with `python demo.py --native ./gzindex`, using `./gzindex.exe` on Windows.
+
 ## MoonBit library
 
 ~~~sh

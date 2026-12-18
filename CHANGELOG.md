@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0
+
+- Added native Windows x64 and Linux x64 executables with the same four commands and MGZI v1 sidecar format as the Node.js CLI.
+- Added release-bundle smoke tests and a reproducible comparison with indexed_gzip on stored and dynamic gzip samples.
+
 ## 0.9.4
 
 - Accept zero padding between gzip members and after the final trailer during build, range reads and full verification.
