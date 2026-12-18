@@ -8,6 +8,7 @@ permissions:
 jobs:
   check:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
@@ -67,6 +68,7 @@ jobs:
         run: |
           moon build --target native --release
           python tools/test_cli.py --native _build/native/release/build/cmd/gzindex/gzindex.exe
+          python tools/package_native.py _build/native/release/build/cmd/gzindex/gzindex.exe _build/MoonGzIndex-linux-x64.zip
       - name: Build and test Windows native CLI
         if: runner.os == 'Windows'
         shell: cmd
@@ -75,7 +77,21 @@ jobs:
           if not defined VS_DIR exit /b 1
           call "%VS_DIR%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 || exit /b 1
           moon build --target native --release || exit /b 1
-          python tools/test_cli.py --native _build/native/release/build/cmd/gzindex/gzindex.exe
+          python tools/test_cli.py --native _build/native/release/build/cmd/gzindex/gzindex.exe || exit /b 1
+          python tools/package_native.py _build/native/release/build/cmd/gzindex/gzindex.exe _build/MoonGzIndex-windows-x64.zip
+      - name: Store verified native CLI bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-bundle-${{ runner.os }}
+          path: |
+            _build/MoonGzIndex-*-x64.zip
+            _build/MoonGzIndex-*-x64.zip.sha256
+          if-no-files-found: error
+      - name: Compare native CLI with indexed_gzip
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install indexed_gzip==1.10.3
+          python tools/benchmark_indexed_gzip.py _build/native/release/build/cmd/gzindex/gzindex.exe
       - if: runner.os == 'Linux'
         env:
           MOONGZINDEX_LARGE_TEST: '1'

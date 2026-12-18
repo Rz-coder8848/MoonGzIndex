@@ -43,13 +43,13 @@ def collect_inputs(core):
     }
 
 
-def encode_archive(inputs):
+def encode_archive(inputs, executables=()):
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as archive:
         for name in sorted(inputs):
             member = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
             member.create_system = 3
-            member.external_attr = 0o100644 << 16
+            member.external_attr = (0o100755 if name in executables else 0o100644) << 16
             archive.writestr(member, inputs[name], compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
     return out.getvalue()
 

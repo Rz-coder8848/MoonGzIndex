@@ -370,7 +370,7 @@ def main():
     first = bytes(range(256)) * 1200
     second = b"\x00\xffsecond member\n"
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "sample with spaces Êı¾İ.gz"
+        path = Path(tmp) / "sample with spaces æ•°æ®.gz"
         compressed = gzip.compress(first) + gzip.compress(b"") + gzip.compress(second)
         sidecar = check_ranges(
             path, compressed,

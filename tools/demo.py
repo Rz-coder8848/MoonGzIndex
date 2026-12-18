@@ -60,12 +60,16 @@ def archive_preview(run, directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cli", type=Path, help="path to an extracted gzindex.js")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--cli", type=Path, help="path to an extracted gzindex.js")
+    target.add_argument("--native", type=Path, help="path to a native gzindex executable")
     args = parser.parse_args()
-    command = (
-        ["node", str(args.cli.resolve())] if args.cli else
-        ["moon", "run", "--target", "js", "cmd/gzindex", "--"]
-    )
+    if args.native:
+        command = [str(args.native.resolve())]
+    elif args.cli:
+        command = ["node", str(args.cli.resolve())]
+    else:
+        command = ["moon", "run", "--target", "js", "cmd/gzindex", "--"]
 
     def run(*arguments):
         result = subprocess.run(
