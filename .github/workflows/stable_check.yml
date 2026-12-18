@@ -2,6 +2,9 @@ name: Check gzip range reader
 
 on: [push, pull_request]
 
+permissions:
+  contents: read
+
 jobs:
   check:
     strategy:
@@ -9,18 +12,27 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: '24'
-      - uses: actions/setup-python@v5
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.12'
       - run: moon version --all
-      - run: |
-          python tools/generate_fixture.py
-          git diff --exit-code -- fixture_wbtest.mbt
+      - name: Check formatting
+        run: moon fmt --check
+      - name: Regenerate public API snapshots
+        run: moon info
+      - name: Regenerate the gzip fixture
+        run: python tools/generate_fixture.py
+      - name: Check committed snapshots and fixture
+        run: |
+          git diff --exit-code -- '*.mbti' fixture_wbtest.mbt
       - run: |
           moon check --target wasm-gc --deny-warn
           moon build --target wasm-gc
@@ -32,7 +44,7 @@ jobs:
         run: python tools/test_corpus.py --artifacts _build/corpus-failures
       - name: Save failing gzip fixture
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: corpus-failure-${{ matrix.os }}
           path: _build/corpus-failures
@@ -41,7 +53,7 @@ jobs:
           python tools/demo.py
           python tools/package_cli.py _build/MoonGzIndex-node24.zip --check-reproducible --checksum-file _build/MoonGzIndex-node24.zip.sha256
       - name: Store verified CLI bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cli-bundle-${{ matrix.os }}
           path: |

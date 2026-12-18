@@ -63,7 +63,10 @@ def smoke(destination):
             (folder / "demo.py").write_bytes(archive.read("demo.py"))
         source = folder / "sample.gz"
         plain = bytes(range(256)) * 600
-        source.write_bytes(gzip.compress(plain))
+        split = len(plain) // 2
+        first = gzip.compress(plain[:split], mtime=0)
+        last = gzip.compress(plain[split:], mtime=0)
+        source.write_bytes(first + bytes(65537) + last + b"\0")
         output = folder / "slice.bin"
 
         def run(*args):

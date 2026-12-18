@@ -2,6 +2,15 @@
 
 Run the check, build and test commands in the README. CI covers Linux and Windows for Wasm GC and the Node.js CLI. Linux also runs the native library tests, including an opt-in 4 GiB boundary test in release mode.
 
+From a clean checkout, the following commands reproduce the checks for formatting, committed API signatures and the generated fixture. Each CI job logs the installed MoonBit toolchain version.
+
+~~~sh
+moon fmt --check
+moon info
+python tools/generate_fixture.py
+git diff --exit-code -- '*.mbti' fixture_wbtest.mbt
+~~~
+
 | Area | Reproducible check |
 | --- | --- |
 | Core range reads | Compare byte slices across members and within single stored, fixed and dynamic DEFLATE streams |
@@ -53,7 +62,7 @@ Use Node.js 24, Python 3 and MoonBit to package the CLI.
 python tools/package_cli.py MoonGzIndex-node24.zip --check-reproducible --checksum-file MoonGzIndex-node24.zip.sha256
 ~~~
 
-The script includes the project license and MoonBit core license and notices. It runs the JavaScript entry point extracted from the ZIP, builds an index, exports a range and checks its bytes. The packer fixes ZIP member order, timestamps and permissions. The reproducibility check packages identical input bytes twice, with reversed input order on the second pass, and requires identical output bytes. This check concerns ZIP packaging with the same compiled JavaScript, notices and compression implementation.
+The script includes the project license and MoonBit core license and notices. It runs the JavaScript entry point extracted from the ZIP, builds an index, and exports and checks a range spanning two gzip members separated by zero padding. The packer fixes ZIP member order, timestamps and permissions. The reproducibility check packages identical input bytes twice, with reversed input order on the second pass, and requires identical output bytes. This check concerns ZIP packaging with the same compiled JavaScript, notices and compression implementation.
 
 The release ZIP comes from the successful Linux GitHub Actions job for the release commit. Both platforms run the extracted CLI before uploading the bundle and checksum. The release publishes a SHA-256 checksum file alongside the ZIP. To verify on Linux, run sha256sum -c with the downloaded checksum file as its argument. In PowerShell, run Get-FileHash -Algorithm SHA256 on the ZIP and compare the result with the checksum file.
 
