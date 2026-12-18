@@ -1,17 +1,24 @@
 ///|
 fn main {
-  let first = @gzip.compress(b"0123456789"[:])
-  let second = @gzip.compress(b"abcdefghij"[:])
+  // Fixed-width records with known layout. The split is inside a record.
+  let plain = Bytes::makei(8192, i => ((i / 32 + i % 32 * 3) % 251).to_byte())
+  let split = 4029
+  let source = @gzip.compress(plain[:split]) + @gzip.compress(plain[split:])
   try {
-    let index = @gzindex.build_index(first + second)
-    let ranges : Array[@gzindex.ByteRange] = [
-      { offset: 9L, length: 4, },
-      { offset: 7L, length: 4, },
-      { offset: 18L, length: 8, },
+    let built = @gzindex.build_index(source)
+    let index = @gzindex.load_index(built.to_sidecar(), source)
+    let requests : Array[@gzindex.ByteRange] = [
+      { offset: 4032L, length: 32, },
+      { offset: 4000L, length: 48, },
+      { offset: 8128L, length: 32, },
     ]
-    let result = index.read_ranges(ranges[:])
-    assert_eq(result, [b"9abc", b"789a", b"ij"])
-    println("Batch returned three expected byte ranges in request order.")
+    let actual = index.read_ranges(requests[:])
+    assert_eq(actual, [
+      plain[4032:4064].to_owned(),
+      plain[4000:4048].to_owned(),
+      plain[8128:8160].to_owned(),
+    ])
+    println("Dataset sampling: verified three ranges in request order.")
   } catch {
     error => {
       println(error.to_string())

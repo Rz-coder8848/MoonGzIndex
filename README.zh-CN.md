@@ -1,0 +1,54 @@
+# MoonGzIndex 中文快速上手
+
+MoonGzIndex 为现有 gzip 文件建立可复用的 DEFLATE 检查点索引。输入解压后的字节偏移和长度，程序从最近的检查点恢复解压并读取目标区间。单成员和拼接成员都受支持，原 gzip 文件保持原样。
+
+[English README](README.md) · [下载 CLI](https://github.com/Rz-coder8848/MoonGzIndex/releases/latest) · [Mooncakes 包](https://mooncakes.io/docs/Rz-coder8848/moon_gzindex)
+
+## 直接运行
+
+从发布页下载并解压 CLI ZIP，使用 Node.js 24 运行。以下命令以本地已有的 sample.gz 为例。
+
+~~~sh
+node gzindex.js build sample.gz
+node gzindex.js info sample.gz --json
+node gzindex.js read sample.gz 1024 64 --require-index -o slice.bin
+node gzindex.js verify sample.gz
+~~~
+
+- build 默认生成 sample.gz.mgzi。源目录只读时，给四个命令都传入同一个 --index PATH，把索引放在另一个可写目录。
+- read 的偏移从零开始，单位是解压后的字节。起点在 EOF 时返回空结果，区间超出 EOF 时返回剩余字节，起点超出 EOF 时报告错误。
+- -o 创建新文件，保留已有文件。该模式和自定义索引的安全创建都要求目标文件系统支持硬链接。
+- build 和 verify 支持 --max-output 限制累计解压字节。read 和 info 也可用该选项限制临时建索引，或用 --require-index 要求已有索引。
+
+## 复现三个申报场景
+
+| 场景 | 示例验证 |
+| --- | --- |
+| 历史日志排查 | 生成单成员日志归档，重新打开索引，从已知原文偏移提取指定告警 |
+| 数据集抽样 | 对固定宽度记录发起乱序和重叠请求，跨 gzip 成员读取，并核对返回顺序及内容 |
+| 二进制归档预览 | 用 tar 元数据定位文件内容，通过外置索引导出指定的 64 字节 |
+
+从源码目录运行以下命令。示例会生成自身数据并核验结果。
+
+~~~sh
+python tools/demo.py
+moon run --target wasm-gc examples/batch
+~~~
+
+预编译 ZIP 自带日志与归档示例。在解压目录运行 python demo.py --cli gzindex.js，需要 Python 3 和 Node.js 24。
+
+## 在 MoonBit 项目中使用
+
+~~~sh
+moon add Rz-coder8848/moon_gzindex
+~~~
+
+- 对字节缓冲区使用 build_index 和 load_index。对大文件使用 build_index_from 和 load_index_from，传入精确的定位读取回调，并在使用索引期间保持文件不变。
+- read_range 返回单段字节，read_ranges 合并重叠或相邻区间并保留调用顺序。大区间可用 read_range_to，每次最多交付 64 KiB。
+- stats 报告索引大小和最大检查点跨度。verify 逐项核对已保存的检查点，并验证各成员尾部。
+
+## 工程边界与复现证据
+
+版本当前提供基于 Node.js 24 的 CLI。核心库在 Wasm GC、JS 和 Linux Native 路径经过验证。检查点只能落在 DEFLATE 块边界，实际间隔可能超过目标间隔。加载索引使用采样指纹检查常见误配。修改源文件后应重建索引，完整校验会扫描原文件。
+
+[设计与技术参考](docs/design.md) · [MGZI 索引格式](docs/index-format.md) · [万级区间测试和性能复现](docs/verification.md)

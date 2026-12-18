@@ -6,6 +6,7 @@ import hashlib
 import io
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import zipfile
 
@@ -20,6 +21,7 @@ Requires Node.js 24. Run node gzindex.js --help for all commands.
 
 The input offsets are measured in uncompressed bytes. The -o option creates
 a new output file and requires a local filesystem with hard-link support.
+For a generated log and archive demo, run python demo.py --cli gzindex.js.
 Full documentation is at https://github.com/Rz-coder8848/MoonGzIndex.
 """
 
@@ -34,6 +36,7 @@ def collect_inputs(core):
     return {
         "gzindex.js": cli.read_bytes(),
         "README.txt": QUICK_START.encode("utf-8"),
+        "demo.py": (ROOT / "tools/demo.py").read_bytes(),
         "LICENSE": (ROOT / "LICENSE").read_bytes(),
         "MOONBIT-CORE-LICENSE": license_bytes,
         "MOONBIT-CORE-NOTICE": notice_bytes,
@@ -57,6 +60,7 @@ def smoke(destination):
         folder = Path(temporary)
         with zipfile.ZipFile(destination) as archive:
             (folder / "gzindex.js").write_bytes(archive.read("gzindex.js"))
+            (folder / "demo.py").write_bytes(archive.read("demo.py"))
         source = folder / "sample.gz"
         plain = bytes(range(256)) * 600
         source.write_bytes(gzip.compress(plain))
@@ -77,6 +81,10 @@ def smoke(destination):
         run("read", source, 3, 138000, "-o", output, "--index", sidecar)
         run("verify", source, "--index", sidecar)
         assert output.read_bytes() == plain[3:138003]
+        subprocess.run(
+            [sys.executable, "demo.py", "--cli", "gzindex.js"],
+            cwd=folder, capture_output=True, check=True,
+        )
 
 
 def main():

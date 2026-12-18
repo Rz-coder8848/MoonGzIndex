@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.3
+
+- Added a Chinese quick start and self-contained, byte-verified examples for log extraction, compressed dataset sampling, and binary archive preview.
+- The precompiled CLI ZIP includes a demo that runs with Node.js and Python. CI runs the extracted demo and the MoonBit batch example.
+
 ## 0.9.2
 
 - Added an in-process matrix of 10,000 range comparisons on saved indexes for independent gzip fixtures. It covers stored, fixed Huffman, dynamic Huffman, and concatenated streams in the regular test suite.

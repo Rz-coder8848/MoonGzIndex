@@ -7,6 +7,7 @@ Run the check, build and test commands in the README. CI covers Linux and Window
 | Core range reads | Compare byte slices across members and within single stored, fixed and dynamic DEFLATE streams |
 | Checkpoint restoration | Resume a fixed block using history and correctly align a following stored block |
 | Full sidecar verification | Detect stale history in a valid replacement gzip with identical size and identical sampled regions |
+| End-to-end scenarios | Reproduce log excerpt, fixed-width dataset sampling, and binary archive preview using generated inputs and verified output |
 | Batch reads | Preserve request order and EOF behavior, reject invalid ranges before positioned I/O, and assert that coalescing reduces compressed bytes requested by more than half on the overlap fixture |
 | Index statistics | Check JSON byte counts and spacing against an independent decoder of the saved sidecar |
 | Query scan policy | Require an existing sidecar, bound temporary scans, and confirm a corrupt sidecar is rejected without a fallback |

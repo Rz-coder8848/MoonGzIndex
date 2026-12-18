@@ -1,10 +1,12 @@
 # MoonGzIndex
 
+[简体中文](README.zh-CN.md)
+
 MoonGzIndex reads byte ranges from existing gzip files. Build a reusable index once, then resume DEFLATE at the preceding checkpoint, even inside a single gzip member.
 
 ## One-command demo
 
-With MoonBit, Node.js 24 and Python 3, run the command below from the repository root. It generates an independent single-member gzip, builds a sidecar, reopens it in a separate process, and prints the exact range it reads.
+With MoonBit, Node.js 24 and Python 3, run the command below from the repository root. It extracts a log record from a single gzip member and previews bytes from a binary tar archive with an external sidecar. Both examples compare the exact bytes.
 
 ~~~sh
 python tools/demo.py
@@ -101,7 +103,7 @@ fn extract_batch(index : @gzindex.Index) -> Array[Bytes] raise {
 }
 ~~~
 
-Try the example, which uses unsorted ranges and crosses a gzip member boundary.
+Try the dataset example. It uses unsorted and overlapping record ranges and crosses a gzip member boundary.
 
 ~~~sh
 moon run --target wasm-gc examples/batch
