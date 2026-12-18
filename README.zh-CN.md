@@ -2,6 +2,8 @@
 
 MoonGzIndex 为现有 gzip 文件建立可复用的 DEFLATE 检查点索引。输入解压后的字节偏移和长度，程序从最近的检查点恢复解压并读取目标区间。单成员和拼接成员都受支持，原 gzip 文件保持原样。
 
+支持成员间和文件末尾的零填充。完整校验要求文件从有效 gzip 成员开始，并逐个检查成员尾部。
+
 [English README](README.md) · [下载 CLI](https://github.com/Rz-coder8848/MoonGzIndex/releases/latest) · [Mooncakes 包](https://mooncakes.io/docs/Rz-coder8848/moon_gzindex)
 
 ## 直接运行

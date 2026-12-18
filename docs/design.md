@@ -8,6 +8,8 @@ Out of scope are compression, remote transports, archive extraction, line or tim
 
 ## Checkpoint design
 
+The reader accepts zero bytes after a member trailer, including between members. Checkpoints retain their absolute positions in the compressed file. During a full scan, the first member must start at byte zero, and any nonzero byte after padding must begin another valid member. This follows the zero-padding behavior of [Python gzip](https://docs.python.org/3/library/gzip.html).
+
 A restart point records member identity, absolute compressed byte and bit position, absolute uncompressed offset and up to 32 KiB of history from that member. At a block boundary the next block supplies its own Huffman coding information. The reader must preserve alignment relative to the original byte stream, especially when it encounters a stored block. Member transitions reset the history and advance the cumulative uncompressed position.
 
 The target spacing guides checkpoint selection. A long block may leave a large gap. The MoonBit decoder records boundaries during the scan and restarts with the original compressed byte and bit positions. A 32 KiB circular window supplies back-references. The earlier stock inflater experiment remains in the test suite as a reference.

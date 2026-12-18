@@ -116,6 +116,15 @@ fn read_u32(bits : BitReader) -> UInt32 raise {
 }
 
 ///|
+/// After a byte-aligned member trailer, accept zero padding before the next
+/// member or EOF. The first member must still start at byte zero.
+fn skip_member_padding(bits : BitReader) -> Unit raise {
+  while bits.byte < bits.source.size && bits.source.at(bits.byte) == 0 {
+    bits.byte += 1L
+  }
+}
+
+///|
 /// Build an index over a gzip buffer, validating all member trailers.
 /// max_output_bytes limits total decoded bytes across all gzip members.
 pub fn build_index(
@@ -223,6 +232,7 @@ fn scan_members(
       raise IndexError::InvalidTrailer
     }
     on_member_end(original)
+    skip_member_padding(bits)
   }
   original
 }
@@ -348,6 +358,7 @@ fn Index::decode_range(
         raise IndexError::Truncated
       }
       bits.byte += 8L
+      skip_member_padding(bits)
       header(bits)
       window = Window::new(b"")
     }

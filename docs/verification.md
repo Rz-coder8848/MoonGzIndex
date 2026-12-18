@@ -19,6 +19,7 @@ Run the check, build and test commands in the README. CI covers Linux and Window
 | Input errors | Reject invalid ranges, bad CRCs, truncation, and a sidecar with a bad checksum |
 | Bounded output | Stream across output chunks and members, handle sink failures, and clamp 64-bit lengths at EOF |
 | Header and window boundaries | Reject an invalid header CRC and resume a distance-32,768 back-reference from a saved checkpoint |
+| Zero-padded gzip | Reopen a saved index, compare a cross-member range against Python gzip, and reject leading padding and non-member trailing bytes |
 | File export | Verify exact bytes, preserve existing destinations, and clean up after a failure following partial decoding |
 | CLI behavior | Keep binary bytes on stdout and preserve the previous sidecar after a failed build |
 

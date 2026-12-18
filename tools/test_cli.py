@@ -125,6 +125,39 @@ def check_ranges(path, compressed, offsets, interval):
     return sidecar
 
 
+def check_zero_padding(directory):
+    first = b"first member\n"
+    last = b"\x00\xfflast member\n"
+    padding = bytes(65537)  # Span more than one positioned read cache.
+    empty = gzip.compress(b"", mtime=0)
+    compressed = gzip.compress(first, mtime=0) + padding + empty + b"\0"
+    compressed += gzip.compress(last, mtime=0) + padding
+    path = directory / "padded.gz"
+    path.write_bytes(compressed)
+    size = len(first + last)
+    assert run("verify", path, "--max-output", size) == f"verified_bytes={size}\n".encode()
+    saved = check_ranges(path, compressed, [(len(first) - 3, 8), (len(first), 4)], 1)
+    before = saved.read_bytes()
+    path.write_bytes(compressed + b"\x7f")
+    run("build", path, success=False)
+    assert saved.read_bytes() == before
+
+    invalid = directory / "not-padding.gz"
+    corrupt_empty = empty[:-8] + b"\x01" + empty[-7:]
+    for payload in (
+        padding, b"\0" + compressed, compressed + b"\x7f",
+        compressed + b"\x1f", corrupt_empty + padding,
+    ):
+        invalid.write_bytes(payload)
+        run("verify", invalid, success=False)
+
+    empty_path = directory / "padded-empty.gz"
+    empty_path.write_bytes(empty + padding)
+    run("build", empty_path, "--max-output", 0)
+    assert run("verify", empty_path) == b"verified_bytes=0\n"
+    assert run("read", empty_path, 0, 1) == b""
+
+
 def verify_stale_history(directory):
     # The second member changes at byte 60,000 and gets its own valid trailer.
     # Neither change lies in the head, middle or tail sampled by MGZI v1.
@@ -370,6 +403,7 @@ def main():
         check_partial_decode_cleanup(Path(tmp))
         check_checkpoint_tradeoff(Path(tmp))
         check_scan_limits(Path(tmp))
+        check_zero_padding(Path(tmp))
         check_query_scan_policy(Path(tmp))
         check_custom_sidecar(Path(tmp))
     print("CLI range, block alignment, sidecar reuse and invalid-input checks passed.")

@@ -4,6 +4,8 @@
 
 MoonGzIndex reads byte ranges from existing gzip files. Build a reusable index once, then resume DEFLATE at the preceding checkpoint, even inside a single gzip member.
 
+The reader accepts concatenated gzip members and zero padding after a member trailer.
+
 ## One-command demo
 
 With MoonBit, Node.js 24 and Python 3, run the command below from the repository root. It extracts a log record from a single gzip member and previews bytes from a binary tar archive with an external sidecar. Both examples compare the exact bytes.

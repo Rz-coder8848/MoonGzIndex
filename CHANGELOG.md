@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.4
+
+- Accept zero padding between gzip members and after the final trailer during build, range reads and full verification.
+- Added Python gzip cross-checks for persisted indexes across padding and error cases for invalid headers, trailers and trailing bytes.
+
 ## 0.9.3
 
 - Added a Chinese quick start and self-contained, byte-verified examples for log extraction, compressed dataset sampling, and binary archive preview.
