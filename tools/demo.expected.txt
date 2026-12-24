@@ -1,0 +1,25 @@
+MoonGzIndex acceptance demo
+[1/4] Single-member log
+  Original=400031 gzip=400104 checkpoints=11 index=327980
+  Offset=400000 length=31
+  WARN queue lag exceeded 500 ms
+  Index reuse, bytes and full verification: PASS
+[2/4] Checkpoint resume
+  Query offset=820000 length=500
+  First compressed read=786490 minimum offset=786490
+  Compressed bytes requested=65536
+  Prefix skipped and bytes match: PASS
+[3/4] Binary archive
+  Payload offset=197123 length=64
+  First 16 bytes=03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f 10 11 12
+  External index and exported bytes: PASS
+[4/4] Errors and recovery
+  Missing index: PASS
+  Corrupt index: PASS
+  Changed source: PASS
+  Rebuild and retry: PASS
+  Past EOF: PASS
+  Existing output preserved: PASS
+  Scan limit preserves index: PASS
+  Trailer CRC rejected: PASS
+RESULT: PASS

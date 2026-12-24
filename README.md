@@ -8,13 +8,17 @@ The reader accepts concatenated gzip members and zero padding after a member tra
 
 Download the native Windows x64 or Linux x64 CLI and run it with `--help`. Each ZIP includes a self-checking example. [Downloads](https://github.com/Rz-coder8848/MoonGzIndex/releases/latest) · [Test results](docs/verification.md)
 
-## One-command demo
+## One-command acceptance demo
 
-With MoonBit, Node.js 24 and Python 3, run the command below from the repository root. It extracts a log record from a single gzip member and previews bytes from a binary tar archive with an external sidecar. Both examples compare the exact bytes.
+Download the [acceptance demo bundle](https://github.com/Rz-coder8848/MoonGzIndex/releases/tag/demo-v1) for Windows or Linux. Run `python demo.py --native ./gzindex` after extracting it. On Windows use `./gzindex.exe`. The native demo needs Python 3.8 or newer. It generates all inputs locally and checks log extraction, checkpoint resume, binary export, and error recovery.
+
+From the repository root, the same demo runs with MoonBit, Node.js 24 and Python 3.8 or newer.
 
 ~~~sh
 python tools/demo.py
 ~~~
+
+See the [acceptance guide](docs/demo.md) and [expected output](tools/demo.expected.txt).
 
 ## CLI
 

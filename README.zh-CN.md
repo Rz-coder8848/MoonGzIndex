@@ -27,7 +27,7 @@ node gzindex.js verify sample.gz
 - -o 创建新文件，保留已有文件。该模式和自定义索引的安全创建都要求目标文件系统支持硬链接。
 - build 和 verify 支持 --max-output 限制累计解压字节。read 和 info 也可用该选项限制临时建索引，或用 --require-index 要求已有索引。
 
-## 复现三个申报场景
+## 一键终验 Demo
 
 | 场景 | 示例验证 |
 | --- | --- |
@@ -35,14 +35,16 @@ node gzindex.js verify sample.gz
 | 数据集抽样 | 对固定宽度记录发起乱序和重叠请求，跨 gzip 成员读取，并核对返回顺序及内容 |
 | 二进制归档预览 | 用 tar 元数据定位文件内容，通过外置索引导出指定的 64 字节 |
 
-从源码目录运行以下命令。示例会生成自身数据并核验结果。
+从[终验 Demo 发布页](https://github.com/Rz-coder8848/MoonGzIndex/releases/tag/demo-v1)下载并解压 Windows 或 Linux 原生 ZIP。Windows 运行 `python demo.py --native ./gzindex.exe`，Linux 运行 `python3 demo.py --native ./gzindex`。原生演示需要 Python 3.8 或更新版本，样本在本地生成，正常运行的最后一行为 `RESULT: PASS`。
+
+在源码目录也可使用 MoonBit、Node.js 24 和 Python 3.8 或更新版本运行。批量读取示例可单独运行。
 
 ~~~sh
 python tools/demo.py
 moon run --target wasm-gc examples/batch
 ~~~
 
-预编译 ZIP 自带日志与归档示例。在解压目录运行 python demo.py --cli gzindex.js，需要 Python 3 和 Node.js 24。
+详见[验收指南](docs/demo.zh-CN.md)和[完整预期输出](tools/demo.expected.txt)。
 
 ## 在 MoonBit 项目中使用
 

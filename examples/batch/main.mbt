@@ -19,6 +19,15 @@ fn main {
       plain[8128:8160].to_owned(),
     ])
     println("Dataset sampling: verified three ranges in request order.")
+    let mut cursor = 4000
+    let streamed = index.read_range_to(4000L, 48L, chunk => {
+      let end = cursor + chunk.length()
+      assert_true(plain[cursor:end].equal_to_bytes(chunk))
+      cursor = end
+    })
+    assert_eq(streamed, 48L)
+    assert_eq(cursor, 4048)
+    println("Streaming: verified 48 bytes across the member boundary.")
   } catch {
     error => {
       println(error.to_string())

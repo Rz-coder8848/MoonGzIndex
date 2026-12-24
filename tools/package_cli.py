@@ -21,7 +21,7 @@ Requires Node.js 24. Run node gzindex.js --help for all commands.
 
 The input offsets are measured in uncompressed bytes. The -o option creates
 a new output file and requires a local filesystem with hard-link support.
-For a generated log and archive demo, run python demo.py --cli gzindex.js.
+For the offline acceptance demo, run python demo.py --cli gzindex.js.
 Full documentation is at https://github.com/Rz-coder8848/MoonGzIndex.
 """
 
@@ -33,8 +33,10 @@ def collect_inputs(core):
         ["moon", "build", "--release", "--target", "js"], cwd=ROOT, check=True
     )
     cli = ROOT / "_build/js/release/build/cmd/gzindex/gzindex.js"
+    probe = ROOT / "_build/js/release/build/examples/gzindex_probe/gzindex_probe.js"
     return {
         "gzindex.js": cli.read_bytes(),
+        "gzindex_probe.js": probe.read_bytes(),
         "README.txt": QUICK_START.encode("utf-8"),
         "demo.py": (ROOT / "tools/demo.py").read_bytes(),
         "LICENSE": (ROOT / "LICENSE").read_bytes(),
@@ -55,12 +57,24 @@ def encode_archive(inputs, executables=()):
 
 
 
+def check_demo(script, *arguments):
+    expected = (ROOT / "tools/demo.expected.txt").read_bytes().replace(b"\r\n", b"\n")
+    result = subprocess.run(
+        [sys.executable, str(script), *arguments],
+        cwd=script.parent, stdout=subprocess.PIPE, check=True,
+    )
+    if result.stdout != expected:
+        sys.stderr.buffer.write(result.stdout)
+        raise RuntimeError("acceptance demo output differs from tools/demo.expected.txt")
+    sys.stdout.buffer.write(result.stdout)
+
+
 def smoke(destination):
     with tempfile.TemporaryDirectory() as temporary:
         folder = Path(temporary)
         with zipfile.ZipFile(destination) as archive:
-            (folder / "gzindex.js").write_bytes(archive.read("gzindex.js"))
-            (folder / "demo.py").write_bytes(archive.read("demo.py"))
+            for name in ("gzindex.js", "gzindex_probe.js", "demo.py"):
+                archive.extract(name, folder)
         source = folder / "sample.gz"
         plain = bytes(range(256)) * 600
         split = len(plain) // 2
@@ -84,10 +98,7 @@ def smoke(destination):
         run("read", source, 3, 138000, "-o", output, "--index", sidecar)
         run("verify", source, "--index", sidecar)
         assert output.read_bytes() == plain[3:138003]
-        subprocess.run(
-            [sys.executable, "demo.py", "--cli", "gzindex.js"],
-            cwd=folder, capture_output=True, check=True,
-        )
+        check_demo(folder / "demo.py", "--cli", "gzindex.js")
 
 
 def main():
