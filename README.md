@@ -6,6 +6,8 @@ MoonGzIndex reads byte ranges from existing gzip files. Build a reusable index o
 
 The reader accepts concatenated gzip members and zero padding after a member trailer.
 
+Download the native Windows x64 or Linux x64 CLI and run it with `--help`. Each ZIP includes a self-checking example. [Downloads](https://github.com/Rz-coder8848/MoonGzIndex/releases/latest) · [Test results](docs/verification.md)
+
 ## One-command demo
 
 With MoonBit, Node.js 24 and Python 3, run the command below from the repository root. It extracts a log record from a single gzip member and previews bytes from a binary tar archive with an external sidecar. Both examples compare the exact bytes.
@@ -25,7 +27,7 @@ moon run --target js cmd/gzindex -- read sample.gz 1024 64 -o slice.bin
 moon run --target js cmd/gzindex -- verify sample.gz
 ~~~
 
-Build creates sample.gz.mgzi. Pass a positive interval after the path to change the default target spacing of 1 MiB. Actual gaps depend on DEFLATE block boundaries. Read reuses the sidecar if present and otherwise builds an index in memory. A stale or corrupt sidecar is an error. Rebuild it with build. Without -o, read sends bytes to stdout and diagnostics to stderr. Use -o or --output to create a new file. The CLI stages output in the destination directory and publishes it after successful decoding and flushing. This mode requires a local filesystem that supports hard links. Existing destinations are preserved. Verify scans all members and checks CRC32 and ISIZE. When a sidecar exists, it also checks each saved checkpoint against the decoded block position, original byte offset and history window. A mismatch is reported with a rebuild instruction.
+Build creates sample.gz.mgzi. Default builds start with 1 MiB target spacing and spread checkpoints farther apart as needed to stay within the 64 MiB sidecar budget. A positive interval after the path requests a fixed target and reports a capacity error if the index grows too large. Actual gaps depend on DEFLATE block boundaries. Read reuses the sidecar if present and otherwise builds an index in memory. A stale or corrupt sidecar is an error. Rebuild it with build. Without -o, read sends bytes to stdout and diagnostics to stderr. Use -o or --output to create a new file. The CLI stages output in the destination directory and publishes it after successful decoding and flushing. Existing destinations are preserved. Verify scans all members and checks CRC32 and ISIZE. When a sidecar exists, it also checks each saved checkpoint against the decoded block position, original byte offset and history window. A mismatch is reported with a rebuild instruction.
 
 Use known byte offsets to extract archived log entries, sample a compressed dataset repeatedly, or preview part of a binary archive.
 
@@ -81,7 +83,13 @@ Build with `moon build --target native --release`. Use MSVC in an x64 developer 
 moon add Rz-coder8848/moon_gzindex
 ~~~
 
-Import the module as @gzindex.
+Import the module in your consumer's `moon.pkg`.
+
+~~~moonbit
+import {
+  "Rz-coder8848/moon_gzindex" @gzindex,
+}
+~~~
 
 ~~~moonbit
 fn extract(compressed : Bytes) -> Bytes raise {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0
+
+- Default builds coarsen checkpoints during the original scan when the 64 MiB MGZI v1 budget fills. Explicit intervals still report a capacity error with recovery instructions.
+- Added release acceptance checks for a single gzip member beyond 4 GiB, Native and JS sidecar interoperability, and public upstream gzip archives.
+
 ## 0.10.0
 
 - Added native Windows x64 and Linux x64 executables with the same four commands and MGZI v1 sidecar format as the Node.js CLI.

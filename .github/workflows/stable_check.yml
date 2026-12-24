@@ -68,7 +68,7 @@ jobs:
         run: |
           moon build --target native --release
           python tools/test_cli.py --native _build/native/release/build/cmd/gzindex/gzindex.exe
-          python tools/test_acceptance.py _build/native/release/build/cmd/gzindex/gzindex.exe --js _build/js/release/build/cmd/gzindex/gzindex.js --large
+          python tools/test_acceptance.py _build/native/release/build/cmd/gzindex/gzindex.exe --js _build/js/release/build/cmd/gzindex/gzindex.js --large --upstream
           python tools/package_native.py _build/native/release/build/cmd/gzindex/gzindex.exe _build/MoonGzIndex-linux-x64.zip
       - name: Build and test Windows native CLI
         if: runner.os == 'Windows'

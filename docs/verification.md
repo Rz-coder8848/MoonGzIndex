@@ -1,6 +1,6 @@
 # Verification
 
-Run the check, build and test commands in the README. CI covers Linux and Windows for Wasm GC and the Node.js CLI. Linux also runs the native library tests, including an opt-in 4 GiB boundary test in release mode.
+Run the check, build and test commands in the README. Windows and Linux CI cover Wasm GC, Node.js and native CLI runs, including both directions of native and JS sidecar reuse. Linux also runs native library tests, a concatenated-member 4 GiB test and a single-member 4 GiB CLI test.
 
 From a clean checkout, the following commands reproduce the checks for formatting, committed API signatures and the generated fixture. Each CI job logs the installed MoonBit toolchain version.
 
@@ -43,6 +43,16 @@ The matrix exercises 2,500 reads on each of four committed gzip fixtures. The fi
 The fixture generator uses Python zlib, then independently verifies the original bytes with Python gzip. Run python tools/generate_range_matrix.py to generate the MoonBit test literals. The compressed byte layout may differ when using a different zlib version, so CI tests the committed fixtures.
 
 ## Independent gzip corpus
+
+To check upstream release archives, pass the native binary to `python tools/test_acceptance.py PATH --upstream`. The harness downloads three pinned archives, verifies their SHA-256 checksums, validates every gzip trailer and compares 16 indexed ranges per archive with Python gzip. The archives stay in a temporary directory and are not redistributed with the source.
+
+| Upstream release asset | Project license |
+| --- | --- |
+| [zlib 1.3.1](https://github.com/madler/zlib/releases/tag/v1.3.1) | zlib |
+| [jq 1.7.1](https://github.com/jqlang/jq/releases/tag/jq-1.7.1) | MIT, with bundled component notices |
+| [Expat 2.7.3](https://github.com/libexpat/libexpat/releases/tag/R_2_7_3) | MIT, with bundled component notices |
+
+Use `--large` to verify that explicit 1 MiB spacing hits the 64 MiB cap on a single 4 GiB member, that default spacing succeeds, and that a range crosses 4 GiB with exact bytes. This also verifies the resulting index against the original source.
 
 Run the default seeded corpus or supply a new seed.
 

@@ -22,6 +22,7 @@ node gzindex.js verify sample.gz
 ~~~
 
 - build 默认生成 sample.gz.mgzi。源目录只读时，给四个命令都传入同一个 --index PATH，把索引放在另一个可写目录。
+- 默认从 1 MiB 目标间距开始，达到 64 MiB 索引预算时自动抽稀检查点。显式指定间距遇到容量错误时，去掉间距参数重新建索引。可用 `info --json` 查看实际最大跨度。
 - read 的偏移从零开始，单位是解压后的字节。起点在 EOF 时返回空结果，区间超出 EOF 时返回剩余字节，起点超出 EOF 时报告错误。
 - -o 创建新文件，保留已有文件。该模式和自定义索引的安全创建都要求目标文件系统支持硬链接。
 - build 和 verify 支持 --max-output 限制累计解压字节。read 和 info 也可用该选项限制临时建索引，或用 --require-index 要求已有索引。
@@ -46,7 +47,25 @@ moon run --target wasm-gc examples/batch
 ## 在 MoonBit 项目中使用
 
 ~~~sh
-moon add Rz-coder8848/moon_gzindex
+moon add Rz-coder8848/moon_gzindex@0.11.0
+~~~
+
+在调用方的 `moon.pkg` 中添加导入。
+
+~~~moonbit
+import {
+  "Rz-coder8848/moon_gzindex" @gzindex,
+}
+~~~
+
+例如，以下函数保存并重新加载索引，再读取开头的 64 字节。
+
+~~~moonbit
+fn preview(compressed : Bytes) -> Bytes raise {
+  let index = @gzindex.build_index(compressed)
+  let reopened = @gzindex.load_index(index.to_sidecar(), compressed)
+  reopened.read_range(0L, 64)
+}
 ~~~
 
 - 对字节缓冲区使用 build_index 和 load_index。对大文件使用 build_index_from 和 load_index_from，传入精确的定位读取回调，并在使用索引期间保持文件不变。
