@@ -129,7 +129,7 @@ fn skip_member_padding(bits : BitReader) -> Unit raise {
 /// max_output_bytes limits total decoded bytes across all gzip members.
 pub fn build_index(
   source : Bytes,
-  interval~ : Int64 = 1048576L,
+  interval? : Int64,
   max_output_bytes~ : Int64 = 9223372036854775807L,
 ) -> Index raise {
   build_index_from(
@@ -138,7 +138,7 @@ pub fn build_index(
       let start = offset.to_int()
       Bytes::makei(len, i => source[start + i])
     },
-    interval~,
+    interval?,
     max_output_bytes~,
   )
 }
@@ -149,24 +149,62 @@ pub fn build_index(
 pub fn build_index_from(
   size : Int64,
   fetch : (Int64, Int32) -> Bytes raise,
-  interval~ : Int64 = 1048576L,
+  interval? : Int64,
   max_output_bytes~ : Int64 = 9223372036854775807L,
 ) -> Index raise {
-  guard interval > 0L else { raise IndexError::InvalidInterval }
+  build_index_with_budget(
+    size, fetch, interval, max_output_bytes, sidecar_limit,
+  )
+}
+
+///|
+fn build_index_with_budget(
+  size : Int64,
+  fetch : (Int64, Int32) -> Bytes raise,
+  interval : Int64?,
+  max_output_bytes : Int64,
+  budget : Int32,
+) -> Index raise {
+  let mut spacing = interval.unwrap_or(1048576L)
+  guard spacing > 0L else { raise IndexError::InvalidInterval }
   let source = Source::new(size, fetch)
-  let points = []
+  let points : Array[Checkpoint] = []
+  let mut compacted = false
   let mut last = 0L
   let mut index_bytes = sidecar_header_bytes + sidecar_trailer_bytes
   let original = scan_members(
     source,
     max_output_bytes,
     (bits, original, window, first) => {
-      if first || original - last >= interval {
-        guard index_bytes <=
-          sidecar_limit - sidecar_record_bytes - window.filled else {
-          raise IndexError::IndexTooLarge
+      if points.is_empty() ||
+        (first && !compacted) ||
+        original - last >= spacing {
+        let cost = sidecar_record_bytes + window.filled
+        while index_bytes > budget - cost {
+          guard interval is None && points.length() > 1 else {
+            raise IndexError::IndexTooLarge
+          }
+          // Keep the origin and every other checkpoint. Compact in place so
+          // existing history buffers are reused and the source is scanned once.
+          let count = points.length()
+          for i in 1..<count {
+            if i % 2 == 0 {
+              points[i / 2] = points[i]
+            } else {
+              index_bytes -= sidecar_record_bytes + points[i].history.length()
+            }
+          }
+          for _ in 0..<(count / 2) {
+            ignore(points.pop())
+          }
+          last = points[points.length() - 1].original
+          spacing += spacing.min(9223372036854775807L - spacing)
+          compacted = true
         }
-        index_bytes += sidecar_record_bytes + window.filled
+        if compacted && original - last < spacing {
+          return
+        }
+        index_bytes += cost
         points.push({
           byte: bits.byte,
           bit: bits.bit,

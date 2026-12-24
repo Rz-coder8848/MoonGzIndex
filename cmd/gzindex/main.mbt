@@ -147,7 +147,7 @@ fn verify(path : String, options : CommandOptions) -> Unit raise {
 ///|
 fn build(
   path : String,
-  interval : Int64,
+  interval : Int64?,
   options : CommandOptions,
 ) -> Unit raise {
   if options.index_path is Some(destination) {
@@ -160,7 +160,7 @@ fn build(
     let index = @indexlib.build_index_from(
       size,
       fetch,
-      interval~,
+      interval?,
       max_output_bytes~,
     )
     let encoded = index.to_sidecar()
@@ -258,11 +258,10 @@ fn command() -> Unit raise {
     ["build", path, interval, .. args] if !interval.has_prefix("-") =>
       build(
         path,
-        parse_decimal(interval, 9223372036854775807L),
+        Some(parse_decimal(interval, 9223372036854775807L)),
         parse_options(args, Build),
       )
-    ["build", path, .. args] =>
-      build(path, 1048576L, parse_options(args, Build))
+    ["build", path, .. args] => build(path, None, parse_options(args, Build))
     ["read", path, offset, length, .. args] =>
       read(path, offset, length, parse_options(args, Read))
     ["info", path, .. args] => info(path, parse_options(args, Info))
@@ -282,6 +281,8 @@ fn main {
       let message = match error {
         @indexlib.IndexError::SourceMismatch =>
           "sidecar belongs to a different gzip file. Rebuild the index, using a new path with --index."
+        @indexlib.IndexError::IndexTooLarge =>
+          "index exceeds 64 MiB. Omit INTERVAL for adaptive spacing or retry: gzindex build FILE 4194304"
         @indexlib.IndexError::InvalidIndex =>
           "sidecar is invalid or disagrees with the gzip stream. Rebuild the index, using a new path with --index."
         @indexlib.IndexError::OutputLimitExceeded(limit) =>
