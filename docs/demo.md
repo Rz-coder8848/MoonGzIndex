@@ -1,6 +1,6 @@
 # MoonGzIndex acceptance demo
 
-Download and extract a [demo-v1 bundle](https://github.com/Rz-coder8848/MoonGzIndex/releases/tag/demo-v1) in a directory with a writable temporary filesystem that supports hard links. Run the matching command from the extracted directory with Python 3.8 or newer.
+Download and extract a [v0.11.1 bundle](https://github.com/Rz-coder8848/MoonGzIndex/releases/tag/v0.11.1) in a directory with a writable temporary directory (Node.js and POSIX builds require hard links). Run the matching command from the extracted directory with Python 3.8 or newer.
 
 | Bundle | Command |
 | --- | --- |
@@ -25,4 +25,4 @@ The probe reports bytes requested through the positioned callback during the que
 
 Run `python tools/demo.py` from the repository root with MoonBit, Node.js 24 and Python 3.8 or newer. Run `moon run --target wasm-gc examples/batch` for the library example.
 
-To try the example as a consumer, create a separate module with `moon new gzindex_consumer`, then run `moon add Rz-coder8848/moon_gzindex@0.11.0` within it. Copy [main.mbt](../examples/batch/main.mbt) and [moon.pkg](../examples/batch/moon.pkg) into a new `batch` subdirectory of the consumer. Run `moon run --target wasm-gc batch`. The example checks three ranges in request order and streams 48 bytes across the gzip member boundary. Initial installation uses the registry.
+To try the example as a consumer, create a separate module with `moon new gzindex_consumer`, then run `moon add Rz-coder8848/moon_gzindex@0.11.1` within it. Copy [main.mbt](../examples/batch/main.mbt) and [moon.pkg](../examples/batch/moon.pkg) into a new `batch` subdirectory of the consumer. Run `moon run --target wasm-gc batch`. The example checks three ranges in request order and streams 48 bytes across the gzip member boundary. Initial installation uses the registry.

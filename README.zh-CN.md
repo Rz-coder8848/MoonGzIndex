@@ -46,7 +46,7 @@ node gzindex.js info sample.gz --verify-on-load --json
 | 数据集抽样 | 对固定宽度记录发起乱序和重叠请求，跨 gzip 成员读取，并核对返回顺序及内容 |
 | 二进制归档预览 | 用 tar 元数据定位文件内容，通过外置索引导出指定的 64 字节 |
 
-从[终验 Demo 发布页](https://github.com/Rz-coder8848/MoonGzIndex/releases/tag/demo-v1)下载并解压 Windows 或 Linux 原生 ZIP。Windows 运行 `python demo.py --native ./gzindex.exe`，Linux 运行 `python3 demo.py --native ./gzindex`。原生演示需要 Python 3.8 或更新版本，样本在本地生成，正常运行的最后一行为 `RESULT: PASS`。
+从[终验 Demo 发布页](https://github.com/Rz-coder8848/MoonGzIndex/releases/tag/v0.11.1)下载并解压 Windows 或 Linux 原生 ZIP。Windows 运行 `python demo.py --native ./gzindex.exe`，Linux 运行 `python3 demo.py --native ./gzindex`。原生演示需要 Python 3.8 或更新版本，样本在本地生成，正常运行的最后一行为 `RESULT: PASS`。
 
 在源码目录也可使用 MoonBit、Node.js 24 和 Python 3.8 或更新版本运行。批量读取示例可单独运行。
 
@@ -60,7 +60,7 @@ moon run --target wasm-gc examples/batch
 ## 在 MoonBit 项目中使用
 
 ~~~sh
-moon add Rz-coder8848/moon_gzindex@0.11.0
+moon add Rz-coder8848/moon_gzindex@0.11.1
 ~~~
 
 在调用方的 `moon.pkg` 中添加导入。

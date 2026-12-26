@@ -10,7 +10,7 @@ Download the native Windows x64 or Linux x64 CLI and run it with `--help`. Each 
 
 ## One-command acceptance demo
 
-Download the [acceptance demo bundle](https://github.com/Rz-coder8848/MoonGzIndex/releases/tag/demo-v1) for Windows or Linux. Run `python demo.py --native ./gzindex` after extracting it. On Windows use `./gzindex.exe`. The native demo needs Python 3.8 or newer. It generates all inputs locally and checks log extraction, checkpoint resume, binary export, and error recovery.
+Download the [acceptance demo bundle](https://github.com/Rz-coder8848/MoonGzIndex/releases/tag/v0.11.1) for Windows or Linux. Run `python demo.py --native ./gzindex` after extracting it. On Windows use `./gzindex.exe`. The native demo needs Python 3.8 or newer. It generates all inputs locally and checks log extraction, checkpoint resume, binary export, and error recovery.
 
 From the repository root, the same demo runs with MoonBit, Node.js 24 and Python 3.8 or newer.
 
@@ -89,7 +89,7 @@ Build with `moon build --target native --release`. Use MSVC in an x64 developer 
 ## MoonBit library
 
 ~~~sh
-moon add Rz-coder8848/moon_gzindex
+moon add Rz-coder8848/moon_gzindex@0.11.1
 ~~~
 
 Import the module in your consumer's `moon.pkg`.

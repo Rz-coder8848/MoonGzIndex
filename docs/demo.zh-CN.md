@@ -1,6 +1,6 @@
 # MoonGzIndex 终验 Demo
 
-从 [demo-v1 发布页](https://github.com/Rz-coder8848/MoonGzIndex/releases/tag/demo-v1) 下载 ZIP。解压后进入对应目录，用 Python 3.8 或更新版本运行。系统的临时目录须可写且支持硬链接。
+从 [v0.11.1 发布页](https://github.com/Rz-coder8848/MoonGzIndex/releases/tag/v0.11.1) 下载 ZIP。解压后进入对应目录，用 Python 3.8 或更新版本运行。临时目录须可写，Node.js 和 POSIX 原生版还需要硬链接支持。
 
 | 安装包 | 命令 |
 | --- | --- |
@@ -25,4 +25,4 @@
 
 在仓库根目录用 MoonBit、Node.js 24 和 Python 3.8 或更新版本运行 `python tools/demo.py`。库示例可单独运行 `moon run --target wasm-gc examples/batch`。
 
-如需验证正式发布的包，先在独立目录用 `moon new gzindex_consumer` 创建项目，再进入项目执行 `moon add Rz-coder8848/moon_gzindex@0.11.0`。将[示例代码](../examples/batch/main.mbt)和[包配置](../examples/batch/moon.pkg)复制到新项目的 `batch` 子目录，运行 `moon run --target wasm-gc batch`。示例会核对三个区间的内容及请求顺序，并校验跨成员流式读取的 48 字节。首次安装依赖需要访问 Mooncakes。
+如需验证正式发布的包，先在独立目录用 `moon new gzindex_consumer` 创建项目，再进入项目执行 `moon add Rz-coder8848/moon_gzindex@0.11.1`。将[示例代码](../examples/batch/main.mbt)和[包配置](../examples/batch/moon.pkg)复制到新项目的 `batch` 子目录，运行 `moon run --target wasm-gc batch`。示例会核对三个区间的内容及请求顺序，并校验跨成员流式读取的 48 字节。首次安装依赖需要访问 Mooncakes。
