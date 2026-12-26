@@ -1,15 +1,44 @@
 ///|
+priv suberror CliError {
+  Diagnostic(String)
+}
+
+///|
 fn parse_decimal(text : String, limit : Int64) -> Int64 raise {
   let mut value = 0L
-  guard text.length() > 0 else { fail("expected a decimal integer") }
+  guard text.length() > 0 else {
+    raise Diagnostic("expected a decimal integer")
+  }
   for c in text {
     let digit = (c.to_int() - '0'.to_int()).to_int64()
     guard digit >= 0L && digit <= 9L && value <= (limit - digit) / 10L else {
-      fail("invalid or out-of-range decimal integer: " + text)
+      raise Diagnostic("invalid or out-of-range decimal integer: " + text)
     }
     value = value * 10L + digit
   }
   value
+}
+
+///|
+fn open_source(path : String) -> Int32 raise {
+  let fd = open_regular(path)
+  guard fd >= 0 else { raise Diagnostic("cannot open regular file: " + path) }
+  fd
+}
+
+///|
+fn read_sidecar(path : String) -> Bytes raise {
+  let fd = open_source(path)
+  defer close_source(fd)
+  let size = source_size(fd)
+  guard size >= 0L && size <= 67108864L else {
+    raise Diagnostic("invalid sidecar file or size")
+  }
+  let data = read_at(fd, 0L, size.to_int())
+  guard data.length().to_int64() == size else {
+    raise Diagnostic("sidecar changed during read")
+  }
+  data
 }
 
 ///|
@@ -22,7 +51,7 @@ fn with_source(
   let fetch = fn(offset, length) raise {
     let bytes = read_at(fd, offset, length)
     guard bytes.length() == length else {
-      fail("gzip file changed during read")
+      raise Diagnostic("gzip file changed during read")
     }
     bytes
   }
@@ -42,6 +71,7 @@ priv enum Operation {
 priv struct CommandOptions {
   index_path : String?
   require_index : Bool
+  verify_on_load : Bool
   scan_limit : Int64?
   output : String?
   as_json : Bool
@@ -55,6 +85,7 @@ fn parse_options(
   let mut pending = args
   let mut index_path = None
   let mut require_index = false
+  let mut verify_on_load = false
   let mut scan_limit = None
   let mut output = None
   let mut as_json = false
@@ -64,6 +95,11 @@ fn parse_options(
       ["--require-index", .. rest] if (operation == Read || operation == Info) &&
         !require_index => {
         require_index = true
+        pending = rest
+      }
+      ["--verify-on-load", .. rest] if (operation == Read || operation == Info) &&
+        !verify_on_load => {
+        verify_on_load = true
         pending = rest
       }
       ["--index", destination, .. rest] if index_path is None => {
@@ -83,10 +119,11 @@ fn parse_options(
         as_json = true
         pending = rest
       }
-      [option, ..] => fail("invalid, duplicate or incomplete option: " + option)
+      [option, ..] =>
+        raise Diagnostic("invalid, duplicate or incomplete option: " + option)
     }
   }
-  { index_path, require_index, scan_limit, output, as_json, }
+  { index_path, require_index, verify_on_load, scan_limit, output, as_json, }
 }
 
 ///|
@@ -96,7 +133,9 @@ fn find_sidecar(path : String, options : CommandOptions) -> String? raise {
     return Some(sidecar)
   }
   guard options.index_path is None && !options.require_index else {
-    fail("required sidecar is missing: " + sidecar + ". Run build first.")
+    raise Diagnostic(
+      "required sidecar is missing: " + sidecar + ". Run build first.",
+    )
   }
   None
 }
@@ -118,6 +157,10 @@ fn with_index(
         )
         @indexlib.build_index_from(size, fetch, max_output_bytes~)
       }
+    }
+    if options.verify_on_load && sidecar is Some(_) {
+      let max_output_bytes = options.scan_limit.unwrap_or(9223372036854775807L)
+      index.verify(max_output_bytes~)
     }
     run(index)
   })
@@ -152,7 +195,9 @@ fn build(
 ) -> Unit raise {
   if options.index_path is Some(destination) {
     guard !sidecar_exists(destination) else {
-      fail("index path already exists: " + destination + ". Choose a new path.")
+      raise Diagnostic(
+        "index path already exists: " + destination + ". Choose a new path.",
+      )
     }
   }
   let max_output_bytes = options.scan_limit.unwrap_or(9223372036854775807L)
@@ -169,7 +214,11 @@ fn build(
       None => save_sidecar(destination, encoded)
       Some(_) => save_new_file(destination, fd => write_bytes(fd, encoded))
     }
-    guard saved else { fail("unable to save the sidecar") }
+    guard saved else {
+      raise Diagnostic(
+        "unable to save the sidecar. Check the destination directory.",
+      )
+    }
     println(destination)
   })
 }
@@ -188,7 +237,7 @@ fn read(
       ignore(
         index.read_range_to(offset, length, chunk => {
           guard write_bytes(fd, chunk) else {
-            fail("unable to write the requested range")
+            raise Diagnostic("unable to write the requested range")
           }
         }),
       )
@@ -210,7 +259,11 @@ fn read(
         if failure is Some(error) {
           raise error
         }
-        guard saved else { fail("unable to save the requested range") }
+        guard saved else {
+          raise Diagnostic(
+            "unable to save the requested range. Choose a new writable path.",
+          )
+        }
       }
     }
   })
@@ -245,11 +298,12 @@ fn info(path : String, options : CommandOptions) -> Unit raise {
 
 ///|
 let usage : String =
-  #| Usage:
-  #|   gzindex build FILE [INTERVAL] [--max-output BYTES] [--index PATH]
-  #|   gzindex read FILE OFFSET LENGTH [-o OUTPUT] [--require-index] [--max-output BYTES] [--index PATH]
-  #|   gzindex info FILE [--json] [--require-index] [--max-output BYTES] [--index PATH]
-  #|   gzindex verify FILE [--max-output BYTES] [--index PATH]
+  #|Usage:
+  #|  gzindex build FILE [INTERVAL] [--max-output BYTES] [--index PATH]
+  #|  gzindex read FILE OFFSET LENGTH [-o OUTPUT] [--require-index] [--verify-on-load] [--max-output BYTES] [--index PATH]
+  #|  gzindex info FILE [--json] [--require-index] [--verify-on-load] [--max-output BYTES] [--index PATH]
+  #|  gzindex verify FILE [--max-output BYTES] [--index PATH]
+  #|  --verify-on-load checks every saved checkpoint before read or info (full scan).
 
 ///|
 fn command() -> Unit raise {
@@ -279,6 +333,7 @@ fn main {
   command() catch {
     error => {
       let message = match error {
+        CliError::Diagnostic(message) => message
         @indexlib.IndexError::SourceMismatch =>
           "sidecar belongs to a different gzip file. Rebuild the index, using a new path with --index."
         @indexlib.IndexError::IndexTooLarge =>

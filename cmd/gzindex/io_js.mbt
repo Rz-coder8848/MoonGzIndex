@@ -1,14 +1,21 @@
 ///|
-extern "js" fn open_source(path : String) -> Int32 =
+extern "js" fn open_regular(path : String) -> Int32 =
   #| (path) => {
   #|   const fs = process.getBuiltinModule("node:fs")
+  #|   let fd
   #|   try {
-  #|     const fd = fs.openSync(path, "r")
-  #|     if (fs.fstatSync(fd).isFile()) return fd
-  #|     fs.closeSync(fd)
-  #|     console.error("gzindex: expected a regular file")
-  #|   } catch (error) { console.error("gzindex: " + error.message) }
-  #|   process.exit(1)
+  #|     fd = fs.openSync(path, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0))
+  #|     if (fs.fstatSync(fd).isFile()) {
+  #|       const result = fd
+  #|       fd = undefined
+  #|       return result
+  #|     }
+  #|   } catch {
+  #|     return -1
+  #|   } finally {
+  #|     if (fd !== undefined) fs.closeSync(fd)
+  #|   }
+  #|   return -1
   #| }
 
 ///|
@@ -33,7 +40,6 @@ extern "js" fn read_at(fd : Int32, position : Int64, length : Int32) -> Bytes =
   #|     }
   #|     return out.subarray(0, got)
   #|   } catch (error) {
-  #|     console.error("gzindex: " + error.message)
   #|     return Buffer.alloc(0)
   #|   }
   #| }
@@ -41,34 +47,6 @@ extern "js" fn read_at(fd : Int32, position : Int64, length : Int32) -> Bytes =
 ///|
 extern "js" fn sidecar_exists(path : String) -> Bool =
   #| path => process.getBuiltinModule("node:fs").existsSync(path)
-
-///|
-extern "js" fn read_sidecar(path : String) -> Bytes =
-  #| (path) => {
-  #|   const fs = process.getBuiltinModule("node:fs")
-  #|   let fd
-  #|   try {
-  #|     fd = fs.openSync(path, "r")
-  #|     const stat = fs.fstatSync(fd)
-  #|     if (!stat.isFile() || stat.size > 64 * 1024 * 1024) {
-  #|       throw new Error("invalid sidecar file or size")
-  #|     }
-  #|     const out = Buffer.alloc(stat.size)
-  #|     let got = 0
-  #|     while (got < out.length) {
-  #|       const n = fs.readSync(fd, out, got, out.length - got, got)
-  #|       if (!n) throw new Error("sidecar changed during read")
-  #|       got += n
-  #|     }
-  #|     return out
-  #|   } catch (error) {
-  #|     console.error("gzindex: " + error.message)
-  #|     process.exitCode = 1
-  #|     return Buffer.alloc(0)
-  #|   } finally {
-  #|     if (fd !== undefined) fs.closeSync(fd)
-  #|   }
-  #| }
 
 ///|
 extern "js" fn save_sidecar(path : String, data : Bytes) -> Bool =
@@ -83,7 +61,6 @@ extern "js" fn save_sidecar(path : String, data : Bytes) -> Bool =
   #|     fs.renameSync(temporary, path)
   #|     return true
   #|   } catch (error) {
-  #|     console.error("gzindex: " + error.message)
   #|     return false
   #|   } finally {
   #|     if (directory !== undefined) fs.rmSync(directory, { recursive: true, force: true })
@@ -103,7 +80,6 @@ extern "js" fn write_bytes(fd : Int32, data : Bytes) -> Bool =
   #|     }
   #|     return true
   #|   } catch (error) {
-  #|     console.error("gzindex: " + error.message)
   #|     return false
   #|   }
   #| }
@@ -133,7 +109,6 @@ extern "js" fn save_new_file(path : String, emit : (Int32) -> Bool) -> Bool =
   #|     fs.linkSync(temporary, path)
   #|     return true
   #|   } catch (error) {
-  #|     console.error("gzindex: " + error.message)
   #|     return false
   #|   } finally {
   #|     try {

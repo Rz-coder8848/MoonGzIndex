@@ -47,30 +47,13 @@ fn command_args() -> ArrayView[String] {
 }
 
 ///|
-fn open_source(path : String) -> Int32 raise {
-  let fd = native_open(@utf8.encode(path))
-  guard fd >= 0 else { fail("cannot open regular file: " + path) }
-  fd
+fn open_regular(path : String) -> Int32 {
+  native_open(@utf8.encode(path))
 }
 
 ///|
 fn sidecar_exists(path : String) -> Bool {
   native_exists(@utf8.encode(path))
-}
-
-///|
-fn read_sidecar(path : String) -> Bytes raise {
-  let fd = open_source(path)
-  defer close_source(fd)
-  let size = source_size(fd)
-  guard size >= 0L && size <= 67108864L else {
-    fail("invalid sidecar file or size")
-  }
-  let data = read_at(fd, 0L, size.to_int())
-  guard data.length().to_int64() == size else {
-    fail("sidecar changed during read")
-  }
-  data
 }
 
 ///|
@@ -96,7 +79,6 @@ fn save_file(path : String, replace : Bool, emit : (Int32) -> Bool) -> Bool {
     }
     break
   }
-  write_error("gzindex: unable to publish output at " + path)
   false
 }
 

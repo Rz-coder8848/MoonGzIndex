@@ -3,6 +3,7 @@
 import argparse
 import gzip
 import hashlib
+import os
 from pathlib import Path
 import random
 import subprocess
@@ -25,8 +26,44 @@ def interoperability(native, js, directory):
         index = directory / (name + ".mgzi")
         run(writer, "build", path, 1, "--index", index)
         run(reader, "verify", path, "--index", index)
-        assert run(reader, "read", path, 99998, 100, "--index", index).stdout == raw[99998:100098]
+        assert run(reader, "read", path, 99998, 100, "--index", index, "--verify-on-load").stdout == raw[99998:100098]
     assert (directory / "native.mgzi").read_bytes() == (directory / "js.mgzi").read_bytes()
+
+
+def check_diagnostics(native, js, directory):
+    source = directory / "diagnostics.gz"
+    source.write_bytes(gzip.compress(b"demo"))
+    missing = directory / "absent.gz"
+    out = directory / "existing.bin"
+    out.write_bytes(b"original")
+    cases = [
+        ("build", missing),
+        ("info", directory),
+        ("read", source, 0, 1, "--require-index"),
+        ("info", source, "--unknown"),
+        ("read", source, "a", 1),
+        ("read", source, 0, 1, "-o", out),
+        ("verify", source, "--index", directory),
+    ]
+    if hasattr(os, "mkfifo"):
+        pipe = directory / "unopened.fifo"
+        os.mkfifo(pipe)
+        cases.extend([("build", pipe), ("verify", source, "--index", pipe)])
+    for command in (native, js):
+        help_text = run(command, "--help").stdout.splitlines()
+        assert help_text[0] == b"Usage:" and all(line.startswith(b"  gzindex ") for line in help_text[1:5])
+        assert b"--verify-on-load" in help_text[2]
+    for args in cases:
+        errors = []
+        for command in (native, js):
+            result = subprocess.run([*command, *map(str, args)], capture_output=True, timeout=10)
+            assert result.returncode == 1 and not result.stdout, (args, result)
+            lines = result.stderr.splitlines()
+            assert len(lines) == 1 and lines[0].startswith(b"gzindex: "), result.stderr
+            assert b".mbt:" not in result.stderr and b"Failure:" not in result.stderr
+            errors.append(lines[0])
+        assert errors[0] == errors[1], errors
+    assert out.read_bytes() == b"original"
 
 
 def large_single_member(native, directory):
@@ -82,7 +119,9 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
         if args.js:
-            interoperability(native, ["node", str(args.js.resolve(strict=True))], directory)
+            js = ["node", str(args.js.resolve(strict=True))]
+            check_diagnostics(native, js, directory)
+            interoperability(native, js, directory)
             print("Native / JS sidecars matched in both directions")
         if args.large:
             large_single_member(native, directory)

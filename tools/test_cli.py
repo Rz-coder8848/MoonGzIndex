@@ -49,17 +49,17 @@ def mixed_blocks():
     return member
 
 
-def full_window():
+def full_window(tag=b"XYZ"):
     # Stored bytes prime the full 32 KiB window. The final fixed block
     # copies three bytes from distance 32,768 at a saved checkpoint.
-    history = b"XYZ" + b"\0" * 32765
+    history = tag + b"\0" * 32765
     raw = b"\0" + struct.pack("<HH", 32768, 32767) + history
     bits = "110" + "0000001" + "11101" + "1" * 13 + "0000000"
     raw += bytes(
         sum(int(bit) << index for index, bit in enumerate(bits[i : i + 8]))
         for i in range(0, len(bits), 8)
     )
-    plain = history + b"XYZ"
+    plain = history + tag
     header = bytes.fromhex("1f8b081e0000000000ff")
     header += struct.pack("<H", 4) + b"test" + b"name\0comment\0"
     header += struct.pack("<H", zlib.crc32(header) & 0xffff)
@@ -190,6 +190,40 @@ def verify_stale_history(directory):
     assert sidecar.read_bytes() == initial_index
     run("build", path, 1)
     assert run("verify", path) == b"verified_bytes=400000\n"
+
+
+def check_verified_queries(directory):
+    # The last block copies the changed bytes from the saved 32 KiB history.
+    member = full_window()
+    original = member * 5
+    replacement = member + full_window(b"ABC") + member * 3
+    offset = 32771 + 32768
+    expected = gzip.decompress(replacement)[offset:offset + 3]
+    assert expected == b"ABC"
+    source = directory / "history.gz"
+    source.write_bytes(original)
+    run("build", source, 1)
+    source.write_bytes(replacement)
+    assert run("read", source, offset, 3) == b"XYZ"  # v1 sampling blind spot
+    target = directory / "stale.bin"
+    query = ("read", source, offset, 3, "--verify-on-load")
+    for args in (query, (*query, "-o", target), ("info", source, "--json", "--verify-on-load")):
+        result = invoke(*args)
+        assert result.returncode == 1 and not result.stdout and b"Rebuild" in result.stderr
+    assert not target.exists()
+    run("build", source, 1)
+    assert run(*query, "--require-index", "--max-output", 163855) == expected
+    run(*query, "--max-output", 163854, success=False)
+    assert run("info", source, "--verify-on-load").startswith(b"uncompressed_bytes=163855")
+    run("build", source, "--verify-on-load", success=False)
+    run("verify", source, "--verify-on-load", success=False)
+    run(*query, "--verify-on-load", success=False)
+    custom = directory / "strict.mgzi"
+    Path(str(source) + ".mgzi").rename(custom)
+    assert run(*query, "--index", custom) == expected
+    run(*query, "--require-index", success=False)
+    assert run(*query) == expected
+    run(*query, "--max-output", 20, success=False)
 
 
 def check_output_files(directory):
@@ -410,6 +444,7 @@ def main():
         ranges = [(random_gen.randrange(total), random_gen.randrange(1, 2049)) for _ in range(8)]
         check_ranges(path, data, ranges, 16384)
         verify_stale_history(Path(tmp))
+        check_verified_queries(Path(tmp))
         check_output_files(Path(tmp))
         check_partial_decode_cleanup(Path(tmp))
         check_checkpoint_tradeoff(Path(tmp))
