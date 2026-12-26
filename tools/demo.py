@@ -53,7 +53,7 @@ def log_excerpt(run, folder):
     require(int(stats["compressed_bytes"]) == source.stat().st_size, "log gzip size")
     sidecar = folder / (source.name + ".mgzi")
     require(stats["sidecar_bytes"] == sidecar.stat().st_size, "log index size")
-    actual = run("read", source.name, offset, len(LOG_RECORD), "--require-index")
+    actual = run("read", source.name, offset, len(LOG_RECORD), "--require-index", "--verify-on-load")
     require(actual == plain[offset:], "log byte comparison")
     verified = run("verify", source.name).splitlines()
     require(verified == [f"verified_bytes={len(plain)}".encode()], "full log verification")

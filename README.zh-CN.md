@@ -24,8 +24,19 @@ node gzindex.js verify sample.gz
 - build 默认生成 sample.gz.mgzi。源目录只读时，给四个命令都传入同一个 --index PATH，把索引放在另一个可写目录。
 - 默认从 1 MiB 目标间距开始，达到 64 MiB 索引预算时自动抽稀检查点。显式指定间距遇到容量错误时，去掉间距参数重新建索引。可用 `info --json` 查看实际最大跨度。
 - read 的偏移从零开始，单位是解压后的字节。起点在 EOF 时返回空结果，区间超出 EOF 时返回剩余字节，起点超出 EOF 时报告错误。
-- -o 创建新文件，保留已有文件。该模式和自定义索引的安全创建都要求目标文件系统支持硬链接。
+- -o 创建新文件，保留已有文件。使用 -o 或 --index 创建新文件时，Node.js 和 POSIX 原生版要求目标文件系统支持硬链接，Windows 原生版使用 MoveFileExW。
 - build 和 verify 支持 --max-output 限制累计解压字节。read 和 info 也可用该选项限制临时建索引，或用 --require-index 要求已有索引。
+
+### 读取前校验索引
+
+默认加载索引时只采样压缩文件的头、中、尾各至多 4 KiB。采样区外的变化可能导致旧索引静默返回过期字节。源文件更新后请重建索引，读取期间保持源文件稳定并使用可信索引。
+
+~~~sh
+node gzindex.js read sample.gz 1024 64 --require-index --verify-on-load --max-output 1073741824 -o checked.bin
+node gzindex.js info sample.gz --verify-on-load --json
+~~~
+
+从 0.11.1 起，read 和 info 加上 --verify-on-load 会先完整扫描各成员，校验尾部和全部已保存的检查点，再输出结果。每次查询都要承担全量扫描开销，--max-output 限制扫描时的累计解压字节。缺少索引时，临时建索引已经完成全流校验。加 --require-index 可要求索引必须存在。保留所有检查点状态的合法变更仍可能通过校验。
 
 ## 一键终验 Demo
 

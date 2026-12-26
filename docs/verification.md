@@ -15,6 +15,8 @@ git diff --exit-code -- '*.mbti' fixture_wbtest.mbt
 | --- | --- |
 | Core range reads | Compare byte slices across members and within single stored, fixed and dynamic DEFLATE streams |
 | Checkpoint restoration | Resume a fixed block using history and correctly align a following stored block |
+| Verified queries | Change the bytes used by a DEFLATE back-reference outside all samples. Reject a stale read before stdout, file creation or JSON output. Check scan limits, external indexes and recovery |
+| CLI diagnostics | Compare native and Node stderr and exit status. Reject Linux FIFOs for both source and index within a subprocess timeout |
 | Full sidecar verification | Detect stale history in a valid replacement gzip with identical size and identical sampled regions |
 | End-to-end scenarios | Reproduce log excerpt, fixed-width dataset sampling, and binary archive preview using generated inputs and verified output |
 | Batch reads | Preserve request order and EOF behavior, reject invalid ranges before positioned I/O, and assert that coalescing reduces compressed bytes requested by more than half on the overlap fixture |

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.1
+
+- Read and info support `--verify-on-load` to validate the stream and every saved checkpoint before output, including when sampled fingerprints miss a changed history window. Each strict query scans the full source and respects `--max-output`.
+- The Node.js CLI opens gzip and index inputs with nonblocking reads on POSIX. Both CLIs report common failures once and omit compiler locations.
+- Aligned help indentation and release text line endings. Documented platform requirements for publishing new files.
+
 ## 0.11.0
 
 - Default builds coarsen checkpoints during the original scan when the 64 MiB MGZI v1 budget fills. Explicit intervals still report a capacity error with recovery instructions.

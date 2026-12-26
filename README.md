@@ -31,7 +31,7 @@ moon run --target js cmd/gzindex -- read sample.gz 1024 64 -o slice.bin
 moon run --target js cmd/gzindex -- verify sample.gz
 ~~~
 
-Build creates sample.gz.mgzi. Default builds start with 1 MiB target spacing and spread checkpoints farther apart as needed to stay within the 64 MiB sidecar budget. A positive interval after the path requests a fixed target and reports a capacity error if the index grows too large. Actual gaps depend on DEFLATE block boundaries. Read reuses the sidecar if present and otherwise builds an index in memory. A stale or corrupt sidecar is an error. Rebuild it with build. Without -o, read sends bytes to stdout and diagnostics to stderr. Use -o or --output to create a new file. The CLI stages output in the destination directory and publishes it after successful decoding and flushing. Existing destinations are preserved. Verify scans all members and checks CRC32 and ISIZE. When a sidecar exists, it also checks each saved checkpoint against the decoded block position, original byte offset and history window. A mismatch is reported with a rebuild instruction.
+Build creates sample.gz.mgzi. Default builds start with 1 MiB target spacing and spread checkpoints farther apart as needed to stay within the 64 MiB sidecar budget. A positive interval after the path requests a fixed target and reports a capacity error if the index grows too large. Actual gaps depend on DEFLATE block boundaries. Read reuses the sidecar if present and otherwise builds an index in memory. Loading samples the start, middle and end of the compressed source. Changes elsewhere can silently produce stale bytes. Rebuild after any source change. Without -o, read sends bytes to stdout and diagnostics to stderr. Use -o or --output to create a new file. The CLI stages output in the destination directory and publishes it after successful decoding and flushing. Existing destinations are preserved. Verify scans all members and checks CRC32 and ISIZE. When a sidecar exists, it also checks each saved checkpoint against the decoded block position, original byte offset and history window. A mismatch is reported with a rebuild instruction.
 
 Use known byte offsets to extract archived log entries, sample a compressed dataset repeatedly, or preview part of a binary archive.
 
@@ -45,11 +45,11 @@ node gzindex.js read archive/sample.gz 1024 64 --index indexes/sample.mgzi
 node gzindex.js verify archive/sample.gz --index indexes/sample.mgzi
 ~~~
 
-Create the destination directory first. With --index, build creates a new file on a filesystem that supports hard links and preserves an existing destination. To rebuild, choose a new destination. Read, info and verify require the explicit path to exist and use it even if a colocated sidecar also exists.
+Create the destination directory first. With --index, build preserves existing files. For new files created by --index or -o, Node.js and POSIX native builds require hard links. Windows native builds use MoveFileExW. To rebuild, choose a new destination. Read, info and verify require the explicit path to exist and use it even if a colocated sidecar also exists.
 
 ### Limit full scans
 
-Build and verify accept --max-output BYTES. The limit applies to cumulative uncompressed bytes across all gzip members. A stream ending exactly at the limit still has its trailers checked. A build that exceeds the limit leaves any existing sidecar intact.
+Build, verify and queries with --verify-on-load accept --max-output BYTES. The limit applies to cumulative uncompressed bytes across all gzip members. A stream ending exactly at the limit still has its trailers checked. A build that exceeds the limit leaves any existing sidecar intact.
 
 ~~~sh
 moon run --target js cmd/gzindex -- build sample.gz 1048576 --max-output 1073741824
@@ -67,7 +67,12 @@ moon run --target js cmd/gzindex -- read sample.gz 1024 64 --require-index -o sl
 moon run --target js cmd/gzindex -- info sample.gz --json --max-output 1073741824
 ~~~
 
-For these two commands, the limit applies only to temporary index construction. A query served by an existing sidecar still uses its requested range length. A corrupt or mismatched sidecar is an error. Run build explicitly to replace it.
+By default --max-output limits temporary builds. Add `--verify-on-load` to read or info to scan the whole gzip and validate every saved checkpoint before producing output. The scan honors --max-output even with an existing index. If the index is missing, the temporary build already validates the stream in one pass. Combine with --require-index to require a saved index. Each verified query costs a full scan. Keep the source stable throughout and use trusted indexes. Changes compatible with every checkpoint can pass verification. Rebuild after replacing the source.
+
+~~~sh
+node gzindex.js read sample.gz 1024 64 --require-index --verify-on-load --max-output 1073741824 -o checked.bin
+node gzindex.js info sample.gz --verify-on-load --json
+~~~
 
 ### Tune checkpoint spacing
 

@@ -40,7 +40,8 @@ jobs:
           moon test --target wasm-gc
           moon run --target wasm-gc examples/batch
           moon check --target js --deny-warn
-          python tools/test_cli.py
+      - name: Verify strict reads and scan limits in CLI regression tests
+        run: python tools/test_cli.py
       - name: Check generated gzip corpus
         run: python tools/test_corpus.py --artifacts _build/corpus-failures
       - name: Save failing gzip fixture
