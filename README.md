@@ -147,4 +147,8 @@ The CLI checks compare byte ranges with independent Python gzip streams, exercis
 
 [Design and references](docs/design.md) · [Sidecar format](docs/index-format.md) · [Verification](docs/verification.md)
 
+## Try the submission version
+
+The [original submission instructions](https://github.com/Rz-coder8848/MoonGzIndex/blob/97030d56086929e5c7cbf3840f1facecd4a4467c/README.md#try-the-submission-version) apply to commit `97030d5`. For final review, use the [v0.11.1 demo](docs/demo.md) or the [中文验收指南](docs/demo.zh-CN.md).
+
 Apache-2.0.
