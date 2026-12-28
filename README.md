@@ -6,6 +6,8 @@ MoonGzIndex reads byte ranges from existing gzip files. Build a reusable index o
 
 The reader accepts concatenated gzip members and zero padding after a member trailer.
 
+Windows and Linux CI built and tested v0.11.1 with `moonc 1.0.0-rc3`. [Build and test logs](https://github.com/Rz-coder8848/MoonGzIndex/actions/runs/51916714038)
+
 Download the native Windows x64 or Linux x64 CLI and run it with `--help`. Each ZIP includes a self-checking example. [Downloads](https://github.com/Rz-coder8848/MoonGzIndex/releases/latest) · [Test results](docs/verification.md)
 
 ## One-command acceptance demo

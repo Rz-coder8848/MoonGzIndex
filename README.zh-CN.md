@@ -6,6 +6,8 @@ MoonGzIndex 为现有 gzip 文件建立可复用的 DEFLATE 检查点索引。�
 
 [English README](README.md) · [下载 CLI](https://github.com/Rz-coder8848/MoonGzIndex/releases/latest) · [Mooncakes 包](https://mooncakes.io/docs/Rz-coder8848/moon_gzindex)
 
+Windows 和 Linux CI 均使用 `moonc 1.0.0-rc3` 完成了 v0.11.1 的构建和测试。[查看构建与测试日志](https://github.com/Rz-coder8848/MoonGzIndex/actions/runs/51916714038)
+
 ## 直接运行
 
 发布页提供 Windows x64 与 Linux x64 原生 ZIP。解压后，在 Windows 上运行 `./gzindex.exe --help`，在 Linux 上运行 `./gzindex --help`。将下文的 `node gzindex.js` 换成对应的原生可执行文件，即可使用相同的命令和 MGZI 索引。
@@ -43,15 +45,21 @@ node gzindex.js info sample.gz --verify-on-load --json
 | 场景 | 示例验证 |
 | --- | --- |
 | 历史日志排查 | 生成单成员日志归档，重新打开索引，从已知原文偏移提取指定告警 |
-| 数据集抽样 | 对固定宽度记录发起乱序和重叠请求，跨 gzip 成员读取，并核对返回顺序及内容 |
-| 二进制归档预览 | 用 tar 元数据定位文件内容，通过外置索引导出指定的 64 字节 |
+| 从检查点恢复 | 从解压后偏移 820000 读取 500 字节，核对返回内容并确认查询跳过了压缩文件前缀 |
+| 二进制归档导出 | 用 tar 元数据定位文件内容，通过外置索引导出指定的 64 字节 |
+| 异常与恢复 | 重建缺失、损坏或过期的索引并重试，检查越界、拒绝覆盖、扫描上限和 CRC 错误 |
 
 从[终验 Demo 发布页](https://github.com/Rz-coder8848/MoonGzIndex/releases/tag/v0.11.1)下载并解压 Windows 或 Linux 原生 ZIP。Windows 运行 `python demo.py --native ./gzindex.exe`，Linux 运行 `python3 demo.py --native ./gzindex`。原生演示需要 Python 3.8 或更新版本，样本在本地生成，正常运行的最后一行为 `RESULT: PASS`。
 
-在源码目录也可使用 MoonBit、Node.js 24 和 Python 3.8 或更新版本运行。批量读取示例可单独运行。
+在仓库根目录使用 MoonBit、Node.js 24 和 Python 3.8 或更新版本运行同一演示。
 
 ~~~sh
 python tools/demo.py
+~~~
+
+另有独立的[数据集抽样示例](examples/batch/main.mbt)。它按请求顺序核对三个乱序、部分重叠的区间，并校验跨 gzip 成员流式读取的 48 字节。
+
+~~~sh
 moon run --target wasm-gc examples/batch
 ~~~
 
